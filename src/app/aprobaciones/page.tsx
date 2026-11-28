@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useMemo, useState } from "react";
 import { Check, ClipboardList, Inbox, X } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +43,7 @@ export default function AprobacionesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Aprobaciones</h1>
+        <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Aprobaciones</h1>
         <p className="text-sm text-muted-foreground">
           Gastos cargados desde tus cuentas compartidas, esperando tu aprobación
         </p>

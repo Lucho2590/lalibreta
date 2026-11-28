@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { doc, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
@@ -70,7 +71,7 @@ export default function NotificacionesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Notificaciones</h1>
+        <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Notificaciones</h1>
         <p className="text-sm text-muted-foreground">
           Vencimientos, fijos, el clima y lo que pasa en tus cuentas compartidas.
         </p>

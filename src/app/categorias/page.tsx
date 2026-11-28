@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useState } from "react";
 import {
   Timestamp,
@@ -78,7 +79,7 @@ export default function CategoriesPage() {
     <div className="space-y-6">
       <div className="flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Categorías</h1>
+          <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Categorías</h1>
           <p className="text-sm text-muted-foreground">
             Organizá tus gastos e ingresos por concepto
           </p>

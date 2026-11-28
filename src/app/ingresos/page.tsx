@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useState } from "react";
 import { ArrowUpRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,7 @@ export default function IngresosPage() {
     <div className="space-y-6">
       <div className="flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Ingresos</h1>
+          <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Ingresos</h1>
           <p className="text-sm text-muted-foreground">{formatMonth(year, month)}</p>
         </div>
         <Sheet open={open} onOpenChange={setOpen}>

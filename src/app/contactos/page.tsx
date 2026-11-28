@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import Link from "next/link";
 import { useState } from "react";
 import { Check, Pencil, Plus, Trash2, UserPlus, Users, X } from "lucide-react";
@@ -129,7 +130,7 @@ export default function ContactsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Contactos</h1>
+        <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Contactos</h1>
         <p className="text-sm text-muted-foreground">
           La gente con la que compartís gastos. Cargales apodos y alias: el agente los encuentra por cómo los
           nombrás y te pasa el alias cuando querés transferirles.

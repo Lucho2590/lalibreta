@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
 
 /**
  * Pantallas por las que se pasó desde que se abrió la app. Si hay una antes,
@@ -14,34 +13,52 @@ import { Button } from "@/components/ui/button";
 let visited = 0;
 let lastPath: string | null = null;
 
-/**
- * Volver, en la barra de arriba del celular. Solo en las secciones (/cuentas,
- * /movimientos…): el Inicio no tiene adónde volver, y las pantallas de detalle
- * (/cuentas/[id]…) ya tienen su propio «← Cuentas» arriba del título.
- */
-export function BackButton() {
+/** Cuenta las pantallas visitadas. Va una sola vez, en el AppShell. */
+export function NavTracker() {
   const pathname = usePathname();
-  const router = useRouter();
-
   useEffect(() => {
     // Comparando con la última: en dev el efecto corre dos veces al montar.
     if (pathname === lastPath) return;
     lastPath = pathname;
     visited += 1;
   }, [pathname]);
+  return null;
+}
 
-  const isSection = pathname !== "/" && pathname.split("/").filter(Boolean).length === 1;
-  if (!isSection) return null;
+function useGoBack() {
+  const router = useRouter();
+  return () => (visited > 1 ? router.back() : router.push("/"));
+}
 
+/**
+ * «‹» delante del título de cada sección (`<h1><BackChevron />Cuentas</h1>`),
+ * solo en el celular: en desktop está la barra lateral. El Inicio no lo lleva,
+ * y las pantallas de detalle (/cuentas/[id]…) tienen su «← Cuentas».
+ */
+export function BackChevron() {
+  const goBack = useGoBack();
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="-ml-2"
+    <button
+      type="button"
+      onClick={goBack}
       aria-label="Volver"
-      onClick={() => (visited > 1 ? router.back() : router.push("/"))}
+      className="-ml-1.5 mr-0.5 inline-flex shrink-0 items-center align-[-0.15em] text-muted-foreground hover:text-foreground md:hidden"
     >
-      <ChevronLeft className="size-5" />
-    </Button>
+      <ChevronLeft className="size-6" strokeWidth={2.25} />
+    </button>
+  );
+}
+
+/** «‹ Volver» suelto, para pantallas sin título arriba de todo (ej. /unirme). */
+export function BackLink() {
+  const goBack = useGoBack();
+  return (
+    <button
+      type="button"
+      onClick={goBack}
+      className="-ml-1 inline-flex items-center text-sm text-muted-foreground hover:text-foreground md:hidden"
+    >
+      <ChevronLeft className="size-4" /> Volver
+    </button>
   );
 }

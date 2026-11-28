@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, CalendarSync, LayoutList, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -210,7 +211,7 @@ export default function AgendaPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Agenda</h1>
+          <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Agenda</h1>
           <p className="text-sm text-muted-foreground">{formatMonth(year, month)}</p>
         </div>
         <div className="flex items-center gap-2">

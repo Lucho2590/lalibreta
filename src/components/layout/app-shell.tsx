@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { ProtectedRoute } from "./protected-route";
 import { Header } from "./header";
 import { BottomNav } from "./bottom-nav";
+import { NavTracker } from "./back-button";
 import { Sidebar } from "./sidebar";
 import { PwaSetup } from "@/components/pwa/pwa-setup";
 import { LocationPrompt } from "@/components/pwa/location-prompt";
@@ -18,6 +19,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ProtectedRoute>
+      <NavTracker />
       <PwaSetup />
       <NovedadesDialog />
       <LocationPrompt />

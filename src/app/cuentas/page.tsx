@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { doc, onSnapshot, writeBatch } from "firebase/firestore";
@@ -423,7 +424,7 @@ export default function AccountsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Cuentas</h1>
+          <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Cuentas</h1>
           <p className="text-sm text-muted-foreground">
             Arrastrá <GripVertical className="inline size-3.5 align-text-bottom" /> para ordenarlas a tu gusto
           </p>

@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ChevronRight, History, PiggyBank, Plus } from "lucide-react";
@@ -68,7 +69,7 @@ export default function VaquitasPage() {
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Vaquitas</h1>
+          <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Vaquitas</h1>
           <p className="text-sm text-muted-foreground">Gastos en grupo: quién puso qué y quién le paga a quién</p>
         </div>
         <Button className="bg-brand-grad text-white hover:opacity-95" onClick={() => setOpen(true)}>

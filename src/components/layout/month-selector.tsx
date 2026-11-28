@@ -22,15 +22,17 @@ export function MonthSelector() {
   const { year, month, shift } = useMonth();
   if (!usesMonth(pathname)) return null;
   return (
-    <div className="flex items-center gap-1">
-      <Button variant="ghost" size="icon" onClick={() => shift(-1)} aria-label="Mes anterior">
-        <ChevronLeft className="size-5" />
+    // En una píldora: los chevrons se leen como parte del mes, no como otro
+    // «volver» al lado del de la barra.
+    <div className="flex items-center rounded-full bg-muted p-0.5">
+      <Button variant="ghost" size="icon-sm" className="rounded-full" onClick={() => shift(-1)} aria-label="Mes anterior">
+        <ChevronLeft className="size-4" />
       </Button>
-      <div className="min-w-[140px] text-center text-sm font-medium">
+      <div className="min-w-[124px] text-center text-sm font-medium">
         {formatMonth(year, month)}
       </div>
-      <Button variant="ghost" size="icon" onClick={() => shift(1)} aria-label="Mes siguiente">
-        <ChevronRight className="size-5" />
+      <Button variant="ghost" size="icon-sm" className="rounded-full" onClick={() => shift(1)} aria-label="Mes siguiente">
+        <ChevronRight className="size-4" />
       </Button>
     </div>
   );
