@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -134,7 +135,7 @@ export default function AdminPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Administración</h1>
+          <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Administración</h1>
           <p className="text-sm text-muted-foreground">
             Usuarios, agentes y consumo de IA.{" "}
             {data && <span>Actualizado {ago(data.generatedAt)}.</span>}

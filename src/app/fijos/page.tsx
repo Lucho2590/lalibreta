@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useEffect, useMemo, useState } from "react";
 import {
   collection,
@@ -226,7 +227,7 @@ export default function FijosPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Fijos</h1>
+          <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Fijos</h1>
           <p className="text-sm text-muted-foreground">
             Items que se repiten mes a mes — alquiler, sueldo, suscripciones…
           </p>

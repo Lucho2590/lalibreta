@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useState } from "react";
 import { CloudSun, Droplets, Loader2, LocateFixed, MapPin, MapPinOff, Wind } from "lucide-react";
 import { toast } from "sonner";
@@ -127,6 +128,7 @@ export default function ClimaPage() {
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="flex items-center gap-2 text-2xl font-bold">
+            <BackChevron />
             <CloudSun className="size-6 text-primary" /> Clima
           </h1>
           {data?.location && (

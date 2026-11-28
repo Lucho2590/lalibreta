@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolderPlus, ListChecks, Plus } from "lucide-react";
@@ -42,7 +43,7 @@ export default function ListasPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Listas</h1>
+          <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Listas</h1>
           <p className="text-sm text-muted-foreground">Compras, invitados, pendientes… solas o en grupos</p>
         </div>
         <div className="flex items-center gap-2">

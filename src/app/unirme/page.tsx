@@ -1,5 +1,6 @@
 "use client";
 
+import { BackLink } from "@/components/layout/back-button";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Handshake } from "lucide-react";
@@ -57,6 +58,7 @@ export default function UnirmePage() {
 
   return (
     <div className="mx-auto max-w-md space-y-4">
+      <BackLink />
       <Card className="rounded-3xl">
         <CardContent className="space-y-5 py-6">
           <div className="flex flex-col items-center gap-3 text-center">

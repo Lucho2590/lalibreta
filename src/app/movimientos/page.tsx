@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDownRight, ArrowUpRight, Wallet, X } from "lucide-react";
@@ -158,7 +159,7 @@ export default function MovimientosPage() {
     <div className="space-y-6">
       <div className="flex items-end justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Movimientos</h1>
+          <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Movimientos</h1>
           <p className="text-sm text-muted-foreground">{formatMonth(year, month)}</p>
         </div>
         <Button

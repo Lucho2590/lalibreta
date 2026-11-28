@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
@@ -126,7 +127,7 @@ export default function WhatsappPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">WhatsApp</h1>
+        <h1 className="text-2xl font-bold tracking-tight"><BackChevron />WhatsApp</h1>
         <p className="text-sm text-muted-foreground">
           {status?.agentName ? (
             <>

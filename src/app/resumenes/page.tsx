@@ -1,5 +1,6 @@
 "use client";
 
+import { BackChevron } from "@/components/layout/back-button";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -29,7 +30,7 @@ export default function ResumenesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Importar resumen</h1>
+        <h1 className="text-2xl font-bold tracking-tight"><BackChevron />Importar resumen</h1>
         <p className="text-sm text-muted-foreground">
           Subí el resumen de una tarjeta: tu agente lo lee, te muestra los consumos y vos les ponés
           categoría. Lo que elijas lo recuerda para los próximos.
