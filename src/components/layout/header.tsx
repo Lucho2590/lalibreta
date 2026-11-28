@@ -28,6 +28,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { signOut } from "@/lib/firebase/auth";
 import { MonthSelector } from "./month-selector";
+import { BackButton } from "./back-button";
 import { NotificationBell } from "@/components/pwa/notification-bell";
 import { AdminLogoTap } from "@/components/admin/admin-logo-tap";
 import { openNovedades } from "@/components/novedades/novedades-dialog";
@@ -51,6 +52,7 @@ export function Header({ variant = "mobile" }: { variant?: "mobile" | "desktop" 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b bg-background/90 px-4 backdrop-blur md:hidden">
       <div className="flex items-center gap-2">
+        <BackButton />
         <AdminLogoTap>
           <div className="flex size-8 items-center justify-center rounded-lg bg-brand-grad text-white">
             <Wallet className="size-4" strokeWidth={2.25} />

@@ -31,9 +31,13 @@ export function NewTransactionSheetProvider({ children }: { children: React.Reac
     <Ctx.Provider value={{ open, close }}>
       {children}
       <Sheet open={isOpen} onOpenChange={setOpen}>
+        {/* Alto fijo (el de «Ingreso», medido en un iPhone de 390×844): así
+            el modal no salta de alto al cambiar de pestaña, y lo que no entra
+            (Gasto con «Dividirlo», Transferir, Cambio) se scrollea. En
+            desktop, sheet-md-modal lo pone a pantalla completa al costado. */}
         <SheetContent
           side="bottom"
-          className="sheet-md-modal max-h-[92vh] overflow-y-auto p-0"
+          className="sheet-md-modal data-[side=bottom]:h-[min(92dvh,645px)] overflow-y-auto p-0"
         >
           <SheetHeader className="px-5 pt-5">
             <SheetTitle>Nuevo movimiento</SheetTitle>
