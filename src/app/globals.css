@@ -188,8 +188,9 @@
       transform: none !important;
       width: 28rem;
       max-width: min(28rem, 100vw);
-      height: 100vh;
-      /* !important: le gana al max-h-[92dvh] de las hojas de abajo (mobile). */
+      /* !important: le gana al alto fijo y al max-h-[92dvh] de las hojas de
+         abajo (mobile). */
+      height: 100vh !important;
       max-height: 100vh !important;
       border-radius: 0;
       border: 0;
