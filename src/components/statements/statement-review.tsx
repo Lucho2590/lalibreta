@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { CheckCircle2, CreditCard, Plus, Sparkles, Wand2 } from "lucide-react";
+import { CheckCircle2, CreditCard, Plus, Sparkles, TriangleAlert, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -99,6 +99,9 @@ export function StatementReview({
   }, [rows]);
   const uncategorized = rows.filter((r) => r.include && !isPaymentLine(r) && !r.categoryId).length;
   const duplicates = rows.filter((r) => r.duplicateOf).length;
+  // Se calculó para la tarjeta detectada: si elige otra, no aplica.
+  const notInStatement =
+    analysis.matchedAccountId && accountChoice === analysis.matchedAccountId ? (analysis.notInStatement ?? []) : [];
 
   /** Cambia la categoría de una fila y la copia a las del mismo comercio que no tocaste. */
   const setCategory = (index: number, categoryId: string) => {
@@ -279,6 +282,52 @@ export function StatementReview({
           </div>
         </CardContent>
       </Card>
+
+      {/* Lo que está cargado en la tarjeta para este resumen y el resumen no trae */}
+      {notInStatement.length > 0 && (
+        <Card className="rounded-3xl border-amber-500/40 bg-amber-500/5">
+          <CardContent className="space-y-3 py-4">
+            <div className="flex items-start gap-2 text-sm">
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" />
+              <div>
+                <p className="font-semibold">
+                  {notInStatement.length === 1
+                    ? "Este movimiento no está en el resumen"
+                    : `Estos ${notInStatement.length} movimientos no están en el resumen`}
+                </p>
+                <p className="text-muted-foreground">
+                  Los tenés cargados en la tarjeta para este vencimiento. Fijate si se cargaron mal o con otra
+                  cuenta: así el total te da igual que el del banco.
+                </p>
+              </div>
+            </div>
+            <ul className="divide-y rounded-2xl border bg-background text-sm">
+              {notInStatement.map((m) => (
+                <li key={`${m.transactionId}-${m.installment ?? ""}`} className="flex items-center gap-3 px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{m.description}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {fmtDate(m.date)}
+                      {m.installment ? ` · cuota ${m.installment}` : ""}
+                      {m.kind === "income" ? " · reintegro" : ""}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-medium tabular-nums">
+                    {m.kind === "income" ? "−" : ""}
+                    {formatMoney(m.amount, m.currency)}
+                  </span>
+                  <Link
+                    href={m.vaquitaId ? `/vaquitas/${m.vaquitaId}` : `/movimientos?account=${accountChoice}`}
+                    className="shrink-0 text-xs font-medium text-brand hover:underline"
+                  >
+                    {m.vaquitaId ? "Ver vaquita" : "Ver"}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Barra de filtros y acciones en lote */}
       <div className="flex flex-wrap items-center justify-between gap-3">
