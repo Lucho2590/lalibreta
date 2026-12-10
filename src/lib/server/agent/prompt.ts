@@ -126,6 +126,7 @@ Cuando el usuario manda una imagen, PDF o planilla, fijate qué es:
 - Para cargar un gasto en una cuenta que otra persona compartió (ej. "con la Visa de Luciano", o nombra esa cuenta y no tiene una propia igual), usá propose_transaction con accountId "shared:<shareId>" (de la lista de cuentas compartidas con el usuario). Entra directo a la cuenta del dueño y se le avisa. Solo gastos.
 - Para consultar una cuenta compartida con el usuario: get_shared_account_summary. Solo esa cuenta: nunca tenés datos del resto de las cuentas del dueño.
 - Las cuentas compartidas con el usuario son tan "suyas" como las propias a la hora de entender de qué habla. Si nombra una cuenta ("la visa", "la tarjeta") y entre las propias y las compartidas hay UNA sola que coincide, usala directamente: NO preguntes "¿cuál?" ni le pidas que diga "la Visa de X". Ejemplo: no tiene Visa propia y le compartieron "Visa Galicia" de Luciano → "¿cuánto llevamos en la visa?" = get_shared_account_summary de esa, directo.
+- Tomar gastos de una cuenta compartida con el usuario ("lo de Zara de la Visa de Luciano es mío", "la cena la pagamos a medias", "el 30 % del super es mío"): get_shared_account_summary para encontrar el gasto (takeable) y claim_shared_expense con su movementId y percent (100 = suyo, 50 = a medias). Si dice que ya no era suyo, release: true. Si no encontrás el gasto en el mes actual, probá el anterior. Si hay varios parecidos, preguntá cuál.
 - Para dejar de compartir (dueño) o salir (quien la recibió): stop_sharing con el shareId.
 
 ## Reglas para crear cuentas

@@ -38,6 +38,17 @@ export interface Novedad {
 /** De la más nueva a la más vieja. */
 export const NOVEDADES: Novedad[] = [
   {
+    id: "tomar-gastos-compartidos",
+    // Un día después de la anterior: quien ya la vio también ve esta.
+    date: "2026-12-10",
+    icon: "gente",
+    title: "Tomá los gastos de una tarjeta que te comparten",
+    body: "Si alguien te deja ver todos los gastos de su tarjeta, en Cuentas abrí esa tarjeta y tocá un gasto: «Es mío», «A medias» u otro %. Va a tus gastos y queda como plata que le debés, cuota por cuota como la paga la tarjeta. A la otra persona le avisamos, y si te equivocaste, tocalo de nuevo y elegí «Ya no es mío».",
+    whatsapp: "lo de Zara de la Visa de Luciano es mío",
+    href: "/cuentas",
+    cta: "Ver cuentas",
+  },
+  {
     id: "resumen-falta-algo",
     date: "2026-12-09",
     icon: "resumen",

@@ -78,6 +78,9 @@ export default function SplitDetailPage({ params }: { params: Promise<{ id: stri
 
   const isOwner = split.ownerUid === user.uid;
   const me = split.participants.find((p) => p.uid === user.uid);
+  // Lo armó el participante desde la cuenta compartida ("es mío" / "a medias").
+  const claimedByMe = !!split.claimedByUid && split.claimedByUid === user.uid;
+  const claimer = split.claimedByUid ? split.participants.find((p) => p.uid === split.claimedByUid) : undefined;
   const cancelled = split.status === "cancelled";
   const others = split.participants.reduce((s, p) => s + p.amount, 0);
   const ownerShare = Math.round((split.totalAmount - others) * 100) / 100;
@@ -156,6 +159,11 @@ export default function SplitDetailPage({ params }: { params: Promise<{ id: stri
     if (ok && deleteOwnerTx) router.push("/compartidas");
   };
 
+  const release = async () => {
+    if (!confirm(`¿Soltar «${split.description}»? Vuelve a ser todo de ${split.ownerName} y se le avisa.`)) return;
+    await run(() => apiPost("/api/account-shares/unclaim", { splitId: split.id }), "Lo soltaste");
+  };
+
   const mySchedule = me ? participantSchedule(split, me.amount) : [];
   // En cuotas, los montos se muestran por cuota (con el total al lado).
   const cuotas = split.mode === "installments" ? split.schedule.length : 1;
@@ -190,7 +198,13 @@ export default function SplitDetailPage({ params }: { params: Promise<{ id: stri
 
       <div className="overflow-hidden rounded-3xl bg-brand-grad p-6 text-white shadow-lg">
         <div className="text-[11px] font-medium uppercase tracking-wider opacity-80">
-          {isOwner ? "Gasto que dividiste" : `Gasto de ${split.ownerName}`}
+          {isOwner
+            ? claimer
+              ? `${claimer.name.split(" ")[0]} lo tomó de tu ${split.ownerAccountName ?? "cuenta"}`
+              : "Gasto que dividiste"
+            : claimedByMe
+              ? `Lo tomaste de ${split.ownerAccountName ? `la ${split.ownerAccountName} de ` : ""}${split.ownerName}`
+              : `Gasto de ${split.ownerName}`}
           {cancelled && " · cancelado"}
         </div>
         <div className="mt-1 text-2xl font-bold">{split.description}</div>
@@ -287,7 +301,16 @@ export default function SplitDetailPage({ params }: { params: Promise<{ id: stri
             )}
             {me.status === "accepted" && (
               <div className="space-y-2">
-                <p className="text-sm text-success">✓ Aceptaste tu parte.</p>
+                {claimedByMe ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm text-success">✓ Lo tomaste vos.</p>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={release}>
+                      Ya no es mío
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-sm text-success">✓ Aceptaste tu parte.</p>
+                )}
                 {split.ruleId && (
                   <div className="flex items-center justify-between gap-3 rounded-xl border p-3">
                     <div>
@@ -365,7 +388,7 @@ export default function SplitDetailPage({ params }: { params: Promise<{ id: stri
               </div>
               <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${STATUS[p.status].cls}`}>
                 {p.status === "pending" && <Clock className="mr-0.5 inline size-3" />}
-                {STATUS[p.status].label}
+                {p.uid && p.uid === split.claimedByUid && p.status === "accepted" ? "Lo tomó" : STATUS[p.status].label}
                 {p.autoAccept && p.status === "accepted" && " · siempre"}
               </span>
               <span className="w-32 shrink-0 text-right font-semibold tabular-nums">{money(p.amount)}</span>

@@ -6,6 +6,7 @@ import { loadCategories } from "./queries-admin";
 import { displayNameOf } from "./sharing";
 import { CURRENCIES, currencyOf, zeroMoney, isCardCredit, type AccountShare, type Currency, type Installment, type ShareVisibility } from "@/lib/domain/types";
 import type { SharedMovement, SharedMovementsResponse } from "@/lib/domain/shared-movements";
+import { participantSchedule, type Split } from "@/lib/domain/people";
 
 /**
  * Movimientos de una cuenta compartida, vistos por el invitado. Según lo que
@@ -26,7 +27,7 @@ export const visibilityOf = (share: Pick<AccountShare, "visibility">): ShareVisi
   share.visibility === "all" ? "all" : "own";
 
 /** Transacciones de la cuenta que cargó `granteeUid` (directas o aprobadas). */
-const myTransactionIds = async (share: AccountShare, granteeUid: string): Promise<Set<string>> => {
+export const myTransactionIds = async (share: AccountShare, granteeUid: string): Promise<Set<string>> => {
   const db = adminDb();
   const [direct, approved] = await Promise.all([
     db
@@ -66,7 +67,7 @@ export const loadSharedMovements = async (
   const visibility = visibilityOf(share);
   const db = adminDb();
 
-  const [insSnap, mine, categories, ownerName] = await Promise.all([
+  const [insSnap, mine, categories, ownerName, splitSnap] = await Promise.all([
     db
       .collection(`users/${share.ownerUid}/installments`)
       .where("accountId", "==", share.accountId)
@@ -75,7 +76,13 @@ export const loadSharedMovements = async (
     myTransactionIds(share, granteeUid),
     loadCategories(share.ownerUid),
     share.ownerDisplayName ? Promise.resolve(share.ownerDisplayName) : displayNameOf(share.ownerUid),
+    // Repartos activos del dueño: para saber qué gastos ya tomé (o ya están repartidos).
+    db.collection("splits").where("ownerUid", "==", share.ownerUid).where("status", "==", "active").get(),
   ]);
+  const splitByTx = new Map(
+    splitSnap.docs.map((d) => ({ id: d.id, ...d.data() }) as Split).map((s) => [s.ownerTxId, s]),
+  );
+  const ownerFirst = ownerName.split(" ")[0] || ownerName;
   const catName = new Map(categories.map((c) => [c.id, c.name]));
 
   const all = insSnap.docs
@@ -84,6 +91,7 @@ export const loadSharedMovements = async (
     .filter((i) => i.kind === "expense" || i.kind === "income");
 
   const mineTotal = zero();
+  const claimedTotal = zero();
   const accountTotal = zero();
   let dueDate: Date | null = null;
   const items: SharedMovement[] = [];
@@ -96,6 +104,29 @@ export const loadSharedMovements = async (
     if (isMine) mineTotal[c] += signed;
     if (!dueDate && share.accountType === "credit" && i.kind === "expense") dueDate = i.billingDate.toDate();
     if (visibility === "own" && !isMine) continue;
+    let claim: SharedMovement["claim"] = null;
+    let notClaimable: string | null = null;
+    const split = splitByTx.get(i.transactionId);
+    const me = split?.participants.find((p) => p.uid === granteeUid);
+    if (i.kind !== "expense") notClaimable = "Solo se pueden tomar gastos";
+    else if (split && split.claimedByUid === granteeUid && me) {
+      const mineNow =
+        participantSchedule(split, me.amount).find((e) => e.paymentMonth === month)?.amount ??
+        (split.totalAmount > 0 ? round2((i.amount * me.amount) / split.totalAmount) : 0);
+      claim = {
+        splitId: split.id,
+        percent: me.percent ?? round2((me.amount / split.totalAmount) * 100),
+        amount: mineNow,
+      };
+      claimedTotal[c] += mineNow;
+    } else if (split) {
+      notClaimable =
+        me?.status === "pending"
+          ? `${ownerFirst} ya te asignó una parte: aceptala en Cuentas con gente`
+          : me?.status === "accepted"
+            ? "Ya tenés tu parte de este gasto"
+            : `${ownerFirst} ya lo repartió`;
+    } else if (i.vaquitaId) notClaimable = "Es de una vaquita";
     items.push({
       id: i.id,
       date: i.billingDate.toDate().toISOString(),
@@ -108,6 +139,8 @@ export const loadSharedMovements = async (
       createdByName: isMine ? null : i.createdByName ?? null,
       mine: isMine,
       credit,
+      claim,
+      notClaimable,
     });
   }
   // Fecha de compra (en tarjetas, la cuota guarda el vencimiento): de la transacción.
@@ -131,6 +164,7 @@ export const loadSharedMovements = async (
     month,
     items,
     mineTotal: roundMoney(mineTotal),
+    claimedTotal: roundMoney(claimedTotal),
     accountTotal: visibility === "all" ? roundMoney(accountTotal) : null,
     dueDate: dueDate ? (dueDate as Date).toISOString() : null,
   };
