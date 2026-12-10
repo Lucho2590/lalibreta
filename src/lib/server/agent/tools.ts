@@ -52,6 +52,7 @@ import {
 } from "../sharing";
 import { notify } from "../notifications";
 import { loadSharedMovements } from "../shared-movements";
+import { claimSharedExpense, claimedSplitFor, releaseClaim } from "../expense-claims";
 import { currentMonthKey, formatShortDateAR, isMonthKey, isYMD, todayYMD } from "../time";
 import type {
   AccountDraft,
@@ -699,6 +700,26 @@ export const TOOL_DEFINITIONS: ChatCompletionFunctionTool[] = [
   {
     type: "function",
     function: {
+      name: "claim_shared_expense",
+      description:
+        "TOMAR un gasto de una cuenta que OTRA persona compartió con el usuario (y le deja ver todos los gastos): \"lo de Zara de la Visa de Luciano es mío\", \"la cena del sábado la pagamos a medias\", \"el 30 % del super es mío\". Queda como plata que el usuario le debe al dueño (cuota por cuota, como la tarjeta) y suma en sus gastos. Primero buscá el gasto con get_shared_account_summary (takeable, con su movementId). Con release: true lo suelta (\"lo de Zara no era mío\"). Si hay varios gastos parecidos, preguntá cuál.",
+      parameters: {
+        type: "object",
+        properties: {
+          shareId: { type: "string" },
+          movementId: { type: "string", description: "id del gasto (de takeable en get_shared_account_summary)" },
+          percent: { type: "number", description: "Parte del usuario en %: 100 = es suyo, 50 = a medias" },
+          categoryId: { type: "string", description: "Categoría de gasto del usuario (si no, la más parecida)" },
+          release: { type: "boolean", description: "true para soltarlo (ya no es suyo)" },
+        },
+        required: ["shareId", "movementId"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "stop_sharing",
       description:
         "Deja de compartir una cuenta (lo puede hacer el dueño o quien la recibió): \"dejá de compartir la Visa con Orne\", \"salí de la cuenta compartida de Luciano\".",
@@ -999,6 +1020,13 @@ const sharedSummarySchema = z.object({
   month: z.string().refine(isMonthKey, "month debe ser YYYY-MM").optional(),
 });
 const stopSharingSchema = z.object({ shareId: z.string().min(1) });
+const claimSchema = z.object({
+  shareId: z.string().min(1),
+  movementId: z.string().min(1),
+  percent: z.number().gt(0).max(100).optional(),
+  categoryId: z.string().optional(),
+  release: z.boolean().optional(),
+});
 
 const transferSchema = z.object({
   fromAccountId: optStr,
@@ -2368,9 +2396,33 @@ export const executeTool = async (
           })),
         };
       }
+      // Gastos con su id, para tomarlos ("es mío" / "a medias") con claim_shared_expense.
+      const takeable = view.items
+        .filter((i) => i.kind === "expense")
+        .slice(0, 60)
+        .map((i) => ({
+          movementId: i.id,
+          description: i.description,
+          amount: i.amount,
+          currency: i.currency,
+          installment: i.installment,
+          date: i.date.slice(0, 10),
+          taken: i.claim ? { percent: i.claim.percent, myPart: i.claim.amount } : null,
+          notTakeable: i.notClaimable,
+        }));
+      const claimedTotal = Object.fromEntries(
+        Object.entries(view.claimedTotal).filter(([, v]) => Math.abs(v) >= 0.01),
+      );
       if (entry.account.type === "credit") {
         const st = await getCardStatement(entry.ownerUid, entry.account, month);
-        return { account: entry.account.name, owner: entry.ownerName, ...st, dueDate: formatShortDateAR(st.dueDate) };
+        return {
+          account: entry.account.name,
+          owner: entry.ownerName,
+          ...st,
+          dueDate: formatShortDateAR(st.dueDate),
+          takeable,
+          takenByUserThisMonth: claimedTotal,
+        };
       }
       const fx = await tryGetAppRates();
       const summary = await getMonthSummary(entry.ownerUid, month, { accountId: entry.accountId }, fx?.rates ?? null);
@@ -2382,7 +2434,44 @@ export const executeTool = async (
           Object.entries(summary.byCurrency).map(([c, v]) => [c, v.expense]),
         ),
         byCategoryARS: summary.byCategoryARS,
+        takeable,
+        takenByUserThisMonth: claimedTotal,
       };
+    }
+
+    case "claim_shared_expense": {
+      const parsed = claimSchema.safeParse(args);
+      if (!parsed.success) return issues(parsed.error);
+      const entry = ctx.sharedWithMe.find((s) => s.shareId === parsed.data.shareId);
+      if (!entry) return { error: "Esa cuenta compartida no está disponible." };
+      try {
+        if (parsed.data.release) {
+          const splitId = await claimedSplitFor(ctx.uid, entry.shareId, parsed.data.movementId);
+          if (!splitId) return { error: "Ese gasto no estaba tomado." };
+          await releaseClaim(ctx.uid, splitId);
+          return { ok: true, released: true, note: `Contale en una línea que lo soltó y que le avisamos a ${entry.ownerName}.` };
+        }
+        if (parsed.data.percent == null) return { error: "Falta la parte del usuario (percent: 100 = es suyo, 50 = a medias)." };
+        const categoryId =
+          parsed.data.categoryId && ctx.categories.some((c) => c.id === parsed.data.categoryId && c.kind === "expense")
+            ? parsed.data.categoryId
+            : null;
+        const r = await claimSharedExpense(ctx.uid, {
+          shareId: entry.shareId,
+          movementId: parsed.data.movementId,
+          percent: parsed.data.percent,
+          categoryId,
+        });
+        return {
+          ok: true,
+          myPart: r.amount,
+          changed: r.updated,
+          note: `Contale en una o dos líneas: cuánto le toca, que va a sus gastos y que queda como plata que le debe a ${entry.ownerName} (le avisamos). Si es en cuotas, se lo paga cuota por cuota.`,
+        };
+      } catch (err) {
+        if (err instanceof PeopleError) return { error: err.message };
+        throw err;
+      }
     }
 
     case "stop_sharing": {

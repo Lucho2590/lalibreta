@@ -48,7 +48,7 @@ export interface ParticipantInput {
 const toSplit = (snap: FirebaseFirestore.DocumentSnapshot): Split => ({ id: snap.id, ...snap.data() }) as Split;
 
 /** Gasto del dueño y sus cuotas (montos, moneda y meses salen de acá, no del cliente). */
-const loadOwnerExpense = async (ownerUid: string, txId: string) => {
+export const loadOwnerExpense = async (ownerUid: string, txId: string) => {
   const db = adminDb();
   const txSnap = await db.doc(`users/${ownerUid}/transactions/${txId}`).get();
   if (!txSnap.exists) throw new PeopleError("El gasto ya no existe", 404);
@@ -269,10 +269,10 @@ export const createSplit = async (
 
 // === Asiento del participante (su parte, en sus cuentas) ===
 
-const participantTxId = (splitId: string) => `split_${splitId}`;
+export const participantTxId = (splitId: string) => `split_${splitId}`;
 
 /** Escribe (o reescribe) la parte de un participante como gasto suyo. */
-const writeParticipantBooks = async (
+export const writeParticipantBooks = async (
   t: DocWriter,
   uid: string,
   split: Split,
@@ -319,7 +319,7 @@ const writeParticipantBooks = async (
 };
 
 /** Borra la parte de un participante de sus cuentas. */
-const removeParticipantBooks = async (uid: string, splitId: string) => {
+export const removeParticipantBooks = async (uid: string, splitId: string) => {
   const db = adminDb();
   const txId = participantTxId(splitId);
   const ins = await db.collection(`users/${uid}/installments`).where("transactionId", "==", txId).get();
@@ -329,7 +329,7 @@ const removeParticipantBooks = async (uid: string, splitId: string) => {
   await batch.commit();
 };
 
-const checkCategory = async (uid: string, categoryId: string | null | undefined) => {
+export const checkCategory = async (uid: string, categoryId: string | null | undefined) => {
   if (!categoryId) throw new PeopleError("Elegí una categoría para sumarlo a tus gastos");
   const cat = (await adminDb().doc(`users/${uid}/categories/${categoryId}`).get()).data();
   if (!cat || cat.kind !== "expense") throw new PeopleError("Esa categoría no es de gastos");

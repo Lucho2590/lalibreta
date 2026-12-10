@@ -129,6 +129,11 @@ export interface Split {
   status: "active" | "cancelled";
   /** Si salió de un "dividir siempre" (users/{owner}/splitRules/{ruleId}). */
   ruleId?: string | null;
+  /**
+   * Lo armó el participante (no el dueño): tomó el gasto desde la cuenta que
+   * el dueño le comparte ("es mío" / "a medias"). Ese participante lo puede soltar.
+   */
+  claimedByUid?: string | null;
   createdAt?: { toDate(): Date } | null;
   updatedAt?: { toDate(): Date } | null;
 }

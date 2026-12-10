@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Eye, Handshake, Loader2, Plus, ShieldCheck } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Eye, Handshake, Hand, Loader2, Plus, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { AccountIcon, defaultIconForType } from "@/components/account-icon";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { CategorySelect } from "@/components/category-select";
 import {
   Sheet,
   SheetContent,
@@ -18,11 +19,12 @@ import {
 import {
   useAccountSharesAsGrantee,
   useApprovalsAsGrantee,
+  useCategories,
 } from "@/hooks/use-data";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiPost, errorText } from "@/lib/api";
 import { CURRENCIES, type AccountShare, type Currency, type PendingApproval } from "@/lib/domain/types";
 import { formatCurrency, formatDate, formatMoney, parseAmount, todayLocal } from "@/lib/format";
-import type { SharedMovementsResponse } from "@/lib/domain/shared-movements";
+import { claimLabel, type SharedMovement, type SharedMovementsResponse } from "@/lib/domain/shared-movements";
 
 /** Cuentas que otra persona compartió conmigo, agrupadas por esa persona. */
 export interface SharedGroup {
@@ -242,12 +244,14 @@ export function SharedMovementsSheet({ share, onClose }: { share: AccountShare |
   const [month, setMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
   const [data, setData] = useState<SharedMovementsResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
     if (!share) return;
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- carga desde la API al abrir o cambiar de mes
-    setLoading(true);
+    setLoading(reload === 0);
     apiFetch(`/api/account-shares/movements?shareId=${encodeURIComponent(share.id)}&month=${month}`)
       .then(async (r) => {
         const body = await r.json();
@@ -261,9 +265,11 @@ export function SharedMovementsSheet({ share, onClose }: { share: AccountShare |
     return () => {
       cancelled = true;
     };
-  }, [share, month]);
+  }, [share, month, reload]);
 
   const view = data && share && data.shareId === share.id && data.month === month ? data : null;
+  const claimedAny = !!view && CURRENCIES.some((c) => Math.abs(view.claimedTotal?.[c] ?? 0) >= 0.01);
+  const canClaim = !!view && view.items.some((i) => i.kind === "expense" && !i.notClaimable);
 
   return (
     <Sheet
@@ -272,6 +278,8 @@ export function SharedMovementsSheet({ share, onClose }: { share: AccountShare |
         if (!v) {
           onClose();
           setData(null);
+          setOpen(null);
+          setReload(0);
         }
       }}
     >
@@ -285,11 +293,17 @@ export function SharedMovementsSheet({ share, onClose }: { share: AccountShare |
         </SheetHeader>
         <div className="space-y-4 px-5 pb-6 pt-2">
           <div className="flex items-center justify-between">
-            <Button variant="ghost" size="icon" onClick={() => setMonth((m) => shiftMonth(m, -1))} aria-label="Mes anterior">
+            <Button variant="ghost" size="icon" onClick={() => {
+                setOpen(null);
+                setMonth((m) => shiftMonth(m, -1));
+              }} aria-label="Mes anterior">
               <ChevronLeft className="size-4" />
             </Button>
             <span className="text-sm font-semibold">{monthTitle(month)}</span>
-            <Button variant="ghost" size="icon" onClick={() => setMonth((m) => shiftMonth(m, 1))} aria-label="Mes siguiente">
+            <Button variant="ghost" size="icon" onClick={() => {
+                setOpen(null);
+                setMonth((m) => shiftMonth(m, 1));
+              }} aria-label="Mes siguiente">
               <ChevronRight className="size-4" />
             </Button>
           </div>
@@ -300,13 +314,19 @@ export function SharedMovementsSheet({ share, onClose }: { share: AccountShare |
             </div>
           ) : (
             <>
-              <div className={`grid gap-2 ${view.accountTotal ? "grid-cols-2" : "grid-cols-1"}`}>
+              <div className={`grid gap-2 ${view.accountTotal || claimedAny ? "grid-cols-2" : "grid-cols-1"}`}>
                 <div className="rounded-2xl bg-muted/50 p-3">
                   <div className="text-[11px] text-muted-foreground">Lo que cargaste vos</div>
                   <div className="font-semibold tabular-nums">{moneyLine(view.mineTotal)}</div>
                 </div>
+                {claimedAny && (
+                  <div className="rounded-2xl bg-brand/10 p-3">
+                    <div className="text-[11px] text-muted-foreground">Lo que tomaste · le debés</div>
+                    <div className="font-semibold tabular-nums text-brand">{moneyLine(view.claimedTotal)}</div>
+                  </div>
+                )}
                 {view.accountTotal && (
-                  <div className="rounded-2xl bg-muted/50 p-3">
+                  <div className={`rounded-2xl bg-muted/50 p-3 ${claimedAny ? "col-span-2" : ""}`}>
                     <div className="text-[11px] text-muted-foreground">
                       Total de la cuenta
                       {view.dueDate ? ` · vence ${formatDate(new Date(view.dueDate))}` : ""}
@@ -323,17 +343,39 @@ export function SharedMovementsSheet({ share, onClose }: { share: AccountShare |
                     : "No hay gastos en esta cuenta para este mes."}
                 </p>
               ) : (
-                <ul className="divide-y rounded-2xl border">
+                <>
+                {canClaim && (
+                  <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                    <Hand className="mt-px size-3.5 shrink-0" />
+                    Tocá un gasto para tomarlo como tuyo o a medias: queda como plata que le debés a{" "}
+                    {view.ownerName.split(" ")[0]}.
+                  </p>
+                )}
+                <ul className="divide-y overflow-hidden rounded-2xl border">
                   {view.items.map((i) => {
                     const negative = i.credit || i.kind === "income";
+                    const tappable = i.kind === "expense" && (!i.notClaimable || !!i.claim);
+                    const isOpen = open === i.id;
                     return (
-                      <li key={i.id} className="flex items-center gap-3 px-3 py-2.5">
+                      <li key={i.id}>
+                      <button
+                        type="button"
+                        disabled={!tappable}
+                        onClick={() => setOpen(isOpen ? null : i.id)}
+                        aria-expanded={tappable ? isOpen : undefined}
+                        className={`flex w-full items-center gap-3 px-3 py-2.5 text-left ${tappable ? "transition hover:bg-muted/40" : "cursor-default"} ${isOpen ? "bg-muted/40" : ""}`}
+                      >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate text-sm font-medium">{i.description}</span>
                             {i.mine && view.visibility === "all" && (
                               <span className="rounded-full bg-brand/15 px-1.5 py-0.5 text-[10px] font-medium text-brand">
                                 Vos
+                              </span>
+                            )}
+                            {i.claim && (
+                              <span className="shrink-0 rounded-full bg-success/10 px-1.5 py-0.5 text-[10px] font-medium text-success">
+                                {i.claim.percent >= 100 ? "Tuyo" : i.claim.percent === 50 ? "A medias" : `${i.claim.percent} % tuyo`}
                               </span>
                             )}
                           </div>
@@ -343,21 +385,191 @@ export function SharedMovementsSheet({ share, onClose }: { share: AccountShare |
                             {i.installment ? ` · cuota ${i.installment}` : ""}
                             {i.createdByName ? ` · cargó ${i.createdByName}` : ""}
                           </div>
+                          {i.kind === "expense" && i.notClaimable && (
+                            <div className="truncate text-[11px] text-brand">{i.notClaimable}</div>
+                          )}
                         </div>
-                        <span className={`shrink-0 text-sm font-semibold tabular-nums ${negative ? "text-success" : ""}`}>
-                          {negative ? "−" : ""}
-                          {formatMoney(i.amount, i.currency)}
+                        <span className="shrink-0 text-right">
+                          <span className={`block text-sm font-semibold tabular-nums ${negative ? "text-success" : ""}`}>
+                            {negative ? "−" : ""}
+                            {formatMoney(i.amount, i.currency)}
+                          </span>
+                          {i.claim && i.claim.percent < 100 && (
+                            <span className="block text-[10px] tabular-nums text-muted-foreground">
+                              tuyo {formatMoney(i.claim.amount, i.currency)}
+                            </span>
+                          )}
                         </span>
+                      </button>
+                      {isOpen && share && (
+                        <ClaimPanel
+                          shareId={share.id}
+                          ownerName={view.ownerName}
+                          item={i}
+                          onDone={() => {
+                            setOpen(null);
+                            setReload((n) => n + 1);
+                          }}
+                        />
+                      )}
                       </li>
                     );
                   })}
                 </ul>
+                </>
               )}
             </>
           )}
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+const PRESETS = [
+  { percent: 100, label: "Es mío" },
+  { percent: 50, label: "A medias" },
+] as const;
+
+/**
+ * Tomar un gasto de la cuenta compartida: es mío (100 %), a medias o
+ * con otro %. Queda como gasto repartido del dueño, con mi parte ya
+ * aceptada y sumada a mis gastos.
+ */
+function ClaimPanel({
+  shareId,
+  ownerName,
+  item,
+  onDone,
+}: {
+  shareId: string;
+  ownerName: string;
+  item: SharedMovement;
+  onDone: () => void;
+}) {
+  const { data: categories } = useCategories();
+  const expenseCats = useMemo(() => categories.filter((c) => c.kind === "expense"), [categories]);
+  const sameName = expenseCats.find(
+    (c) => !!item.categoryName && c.name.trim().toLowerCase() === item.categoryName.trim().toLowerCase(),
+  );
+  const initial = item.claim?.percent ?? 100;
+  const [percent, setPercent] = useState<number>(initial);
+  const [custom, setCustom] = useState(PRESETS.some((p) => p.percent === initial) ? "" : String(initial));
+  const [pickedCategory, setCategoryId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const owner = ownerName.split(" ")[0] || ownerName;
+  const categoryId = pickedCategory ?? sameName?.id ?? null;
+  const isCustom = !PRESETS.some((p) => p.percent === percent) || custom !== "";
+  const effective = isCustom ? Number(custom.replace(",", ".")) : percent;
+  const valid = Number.isFinite(effective) && effective > 0 && effective <= 100;
+  // En cuotas, el % vale para todas: se muestra lo de esta cuota.
+  const part = valid ? Math.round(item.amount * effective) / 100 : 0;
+
+  if (item.notClaimable && !item.claim) return null;
+
+  const save = async () => {
+    if (!valid) return toast.error("Poné un % entre 1 y 100");
+    setBusy(true);
+    try {
+      await apiPost("/api/account-shares/claim", {
+        shareId,
+        movementId: item.id,
+        percent: effective,
+        categoryId,
+      });
+      toast.success(
+        effective >= 100
+          ? `Listo: «${item.description}» es tuyo. Se lo debés a ${owner}.`
+          : `Listo: tomaste ${claimLabel(effective)} de «${item.description}».`,
+      );
+      onDone();
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const release = async () => {
+    if (!item.claim) return;
+    setBusy(true);
+    try {
+      await apiPost("/api/account-shares/unclaim", { splitId: item.claim.splitId });
+      toast.success(`Lo soltaste: «${item.description}» vuelve a ser de ${owner}`);
+      onDone();
+    } catch (err) {
+      toast.error(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3 border-t bg-muted/20 px-3 pb-3 pt-3">
+      <div className="grid grid-cols-3 gap-2">
+        {PRESETS.map((p) => {
+          const on = !isCustom && percent === p.percent;
+          return (
+            <Button
+              key={p.percent}
+              type="button"
+              size="sm"
+              variant={on ? "default" : "outline"}
+              className={on ? "bg-brand-grad text-white hover:opacity-95" : ""}
+              onClick={() => {
+                setPercent(p.percent);
+                setCustom("");
+              }}
+            >
+              {p.label}
+            </Button>
+          );
+        })}
+        <div className="relative">
+          <Input
+            aria-label="Otro porcentaje"
+            inputMode="decimal"
+            placeholder="Otro %"
+            className={`h-8 pr-6 text-sm ${isCustom ? "ring-2 ring-brand/40" : ""}`}
+            value={custom}
+            onChange={(e) => setCustom(e.target.value.replace(/[^\d.,]/g, ""))}
+          />
+          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">%</span>
+        </div>
+      </div>
+      <CategorySelect
+        value={categoryId}
+        onChange={setCategoryId}
+        groups={[{ categories: expenseCats }]}
+        placeholder="¿En qué categoría va en tus gastos?"
+      />
+      <p className="text-xs text-muted-foreground">
+        {valid ? (
+          <>
+            Te toca <span className="font-medium text-foreground">{formatMoney(part, item.currency)}</span>
+            {item.installment ? " de esta cuota (y lo mismo en las que vienen)" : ""}. Va a tus gastos y queda como
+            plata que le debés a {owner}; le avisamos.
+          </>
+        ) : (
+          "Poné un % entre 1 y 100."
+        )}
+      </p>
+      <div className="flex gap-2">
+        <Button
+          type="button"
+          className="flex-1 bg-brand-grad text-white hover:opacity-95"
+          disabled={busy || !valid || !categoryId}
+          onClick={save}
+        >
+          {busy ? <Loader2 className="size-4 animate-spin" /> : item.claim ? "Guardar" : "Tomar gasto"}
+        </Button>
+        {item.claim && (
+          <Button type="button" variant="outline" disabled={busy} onClick={release}>
+            Ya no es mío
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 

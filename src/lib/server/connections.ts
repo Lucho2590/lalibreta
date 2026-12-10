@@ -211,6 +211,45 @@ export const requestConnectionTo = async (
   return { status: result === "already" ? "accepted" : "pending", name: profileName(theirs) };
 };
 
+/**
+ * Conecta a dos personas que ya comparten una cuenta (el dueño eligió
+ * compartirla: eso vale como aceptar). Si no tenían conexión o había una
+ * solicitud pendiente, queda aceptada; si alguno la rechazó o se desconectó,
+ * no se fuerza.
+ */
+export const ensureConnectedByShare = async (ownerUid: string, granteeUid: string): Promise<void> => {
+  const ref = col().doc(pairId(ownerUid, granteeUid));
+  const [owner, grantee] = await Promise.all([loadProfile(ownerUid), loadProfile(granteeUid)]);
+  const result = await adminDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const c = snap.exists ? (snap.data() as Omit<Connection, "id">) : null;
+    if (c?.status === "accepted") return "already" as const;
+    if (c?.status === "rejected" || c?.status === "removed") return "blocked" as const;
+    if (c?.status === "pending") {
+      tx.update(ref, { status: "accepted", respondedAt: FieldValue.serverTimestamp() });
+    } else {
+      tx.set(ref, {
+        uids: [ownerUid, granteeUid].sort(),
+        requesterUid: ownerUid,
+        addresseeUid: granteeUid,
+        status: "accepted",
+        profiles: { [ownerUid]: owner, [granteeUid]: grantee },
+        createdAt: FieldValue.serverTimestamp(),
+        respondedAt: FieldValue.serverTimestamp(),
+        source: "account-share",
+      });
+    }
+    return "connected" as const;
+  });
+  if (result === "blocked") {
+    throw new PeopleError(`No estás conectado con ${profileName(owner)}: mandale una solicitud desde Contactos.`);
+  }
+  if (result === "connected") {
+    await linkContacts({ uid: ownerUid, profile: owner }, { uid: granteeUid, profile: grantee });
+    await resolveVaquitaLinks(ownerUid, granteeUid);
+  }
+};
+
 /** Aceptar o rechazar una solicitud que me mandaron. */
 export const respondConnection = async (me: { uid: string }, id: string, accept: boolean): Promise<void> => {
   const ref = col().doc(id);
