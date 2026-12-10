@@ -78,15 +78,18 @@ const saveCycleAndUpdateInstallments = async (
   });
 
   // Las cuotas de tarjeta usan la fecha de vencimiento del ciclo como billingDate.
+  // Los pagos y transferencias a la tarjeta no: su billingMonth es el mes
+  // calendario del pago (no el del cierre) y quedan en el día en que se hicieron.
   const snap = await db
     .collection(`users/${uid}/installments`)
     .where("accountId", "==", accountId)
     .where("billingMonth", "==", key)
     .get();
+  const docs = snap.docs.filter((d) => d.data().kind !== "transfer");
   let updated = 0;
-  for (let i = 0; i < snap.docs.length; i += 400) {
+  for (let i = 0; i < docs.length; i += 400) {
     const batch = db.batch();
-    for (const d of snap.docs.slice(i, i + 400)) {
+    for (const d of docs.slice(i, i + 400)) {
       batch.update(d.ref, { billingDate: dueDate, paymentMonth: paymentMonthOf(dueDate.toDate()) });
       updated += 1;
     }

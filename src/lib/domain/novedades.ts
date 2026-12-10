@@ -38,6 +38,15 @@ export interface Novedad {
 /** De la más nueva a la más vieja. */
 export const NOVEDADES: Novedad[] = [
   {
+    id: "resumen-falta-algo",
+    date: "2026-12-09",
+    icon: "resumen",
+    title: "Te aviso si algo no está en el resumen",
+    body: "Cuando cargás el resumen de la tarjeta (en la app o por WhatsApp), te muestro lo que tenés cargado en esa tarjeta para ese vencimiento y el resumen no trae: un gasto cargado con la tarjeta equivocada, mal cargado o que todavía no entró. Así el total te da igual que el del banco.",
+    href: "/resumenes",
+    cta: "Cargar un resumen",
+  },
+  {
     id: "agenda-compartir",
     date: "2026-11-27",
     icon: "agenda",

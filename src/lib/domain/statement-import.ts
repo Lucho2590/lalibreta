@@ -30,6 +30,25 @@ export interface AnalyzedLine {
   recurringName?: string | null;
 }
 
+/**
+ * Algo cargado en la app en esa tarjeta para este resumen que el resumen no
+ * trae (se cargó mal, con otra tarjeta, o entra en el resumen siguiente).
+ */
+export interface NotInStatement {
+  transactionId: string;
+  description: string;
+  /** Lo de este resumen (la cuota, si es en cuotas). */
+  amount: number;
+  currency: Currency;
+  kind: "expense" | "income";
+  /** YYYY-MM-DD de la compra. */
+  date: string | null;
+  /** "2/3" si es una cuota. */
+  installment: string | null;
+  /** Si es el gasto de una vaquita (se corrige desde la vaquita). */
+  vaquitaId: string | null;
+}
+
 export interface StatementAnalysis {
   card: {
     last4: string | null;
@@ -47,6 +66,8 @@ export interface StatementAnalysis {
   totalUSD: number;
   minimumPayment: number | null;
   lines: AnalyzedLine[];
+  /** Lo cargado en la tarjeta detectada para este resumen que no figura en él. */
+  notInStatement?: NotInStatement[];
 }
 
 export interface ImportLine extends AnalyzedLine {
@@ -84,3 +105,15 @@ export const isPaymentLine = (l: Pick<AnalyzedLine, "type">) => l.type === "paym
 /** Las que van como ingreso en la tarjeta (bonificaciones, devoluciones). */
 export const isCreditLine = (l: Pick<AnalyzedLine, "type" | "amount">) =>
   !isPaymentLine(l) && l.amount < 0;
+
+/**
+ * Devolución de la percepción del dólar (RG 5617/4815) por haber pagado en
+ * dólares los consumos en dólares. Devuelve la percepción del resumen
+ * ANTERIOR (el banco deja pagar ese resumen sin ella), así que descuenta de
+ * ese resumen y no del que la trae.
+ */
+export const isDollarPerceptionRefund = (l: Pick<AnalyzedLine, "type" | "amount" | "description">) =>
+  !isPaymentLine(l) &&
+  l.amount < 0 &&
+  /devol|reintegro|bonif/i.test(l.description) &&
+  /5617|4815|percep/i.test(l.description);

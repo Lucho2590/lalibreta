@@ -32,7 +32,8 @@ import {
   sendText as rawSendText,
 } from "./client";
 import { consumeLinkCode, getLinkedUid } from "./linking";
-import { loadCategoryRules, loadStatementDraftLines } from "../statement-import";
+import { loadCategoryRules, loadStatementDraftLines, notInDraftStatement } from "../statement-import";
+import type { NotInStatement } from "@/lib/domain/statement-import";
 import {
   REDEEM_ERRORS,
   displayNameOf,
@@ -910,6 +911,31 @@ const confirmAccount = async (waId: string, uid: string, draft: AccountDraft) =>
   await sendText(waId, lines.join("\n"));
 };
 
+/**
+ * Aviso de lo cargado en la tarjeta para ese resumen que el resumen no trae
+ * (cargado con otra tarjeta, mal cargado o que entra en el resumen siguiente).
+ */
+const notInStatementText = (items: NotInStatement[], cardName: string): string | null => {
+  if (items.length === 0) return null;
+  const one = items.length === 1;
+  const noun = items.every((i) => i.kind === "expense") ? (one ? "gasto" : "gastos") : one ? "movimiento" : "movimientos";
+  const out = [
+    `⚠️ *${one ? `Este ${noun} no está` : `Estos ${noun} no están`} en el resumen*, pero en la app ${one ? "lo tenés" : "los tenés"} en *${cardName}* para este vencimiento:`,
+  ];
+  for (const i of items.slice(0, 10)) {
+    const when = i.date ? ` · ${i.date.slice(8, 10)}/${i.date.slice(5, 7)}` : "";
+    const cuota = i.installment ? ` (cuota ${i.installment})` : "";
+    out.push(`• ${i.description}: ${formatMoney(i.amount, i.currency)}${cuota}${when}${i.vaquitaId ? " _(de una vaquita)_" : ""}`);
+  }
+  if (items.length > 10) out.push(`• … y ${items.length - 10} más`);
+  out.push(
+    one
+      ? "Fijate si lo cargaste mal o si lo pagaste con otra cosa: así el total te da igual que el del banco."
+      : "Fijate si los cargaste mal o si los pagaste con otra cosa: así el total te da igual que el del banco.",
+  );
+  return out.join("\n");
+};
+
 const confirmStatement = async (
   waId: string,
   uid: string,
@@ -974,6 +1000,10 @@ const confirmStatement = async (
     lines.push(`• Ya existían como fijo: ${r.subscriptionsSkipped.join(", ")}.`);
   }
   await sendText(waId, lines.join("\n"));
+
+  const missing = loaded ? loaded.notInStatement : await notInDraftStatement(uid, draft, r.accountId);
+  const warning = notInStatementText(missing, r.accountName);
+  if (warning) await sendText(waId, warning);
 };
 
 const confirmExchange = async (waId: string, uid: string, d: ExchangeDraft) => {

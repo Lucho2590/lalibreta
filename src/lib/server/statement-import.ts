@@ -16,11 +16,13 @@ import { activeSplitIdsForTx } from "./splits";
 import { applySplitRules, relinkProjectedSplits, type RemovedProjected } from "./split-rules";
 import {
   isCreditLine,
+  isDollarPerceptionRefund,
   isPaymentLine,
   type AnalyzedLine,
   type ImportLine,
   type ImportPayload,
   type ImportResult,
+  type NotInStatement,
   type StatementAnalysis,
 } from "@/lib/domain/statement-import";
 import type { Currency, StatementLineType } from "@/lib/domain/types";
@@ -280,6 +282,7 @@ ${rules
     });
     await markDuplicates(uid, matched.id, period, lines);
   }
+  const notInStatement = matched ? await findNotInStatement(uid, matched.id, period, lines) : [];
 
   return {
     card: {
@@ -297,6 +300,7 @@ ${rules
     totalUSD: round2(raw.totalUSD ?? 0),
     minimumPayment: raw.minimumPayment != null ? round2(raw.minimumPayment) : null,
     lines,
+    notInStatement,
   };
 };
 
@@ -358,6 +362,72 @@ export const markDuplicates = async (
       line.duplicateOf = match.transactionId;
     }
   }
+};
+
+/**
+ * Lo que está cargado en la tarjeta para este resumen y el resumen no trae
+ * (un gasto cargado a mano con otra tarjeta, mal cargado, o que entra en el
+ * resumen siguiente). Se llama con las líneas ya marcadas por markDuplicates.
+ * No cuentan: los pagos y transferencias, los estimados (se reemplazan), los
+ * fijos que reemplaza un renglón, los impuestos que el resumen guardó como un
+ * solo gasto, ni la devolución de la percepción del dólar (viene en el
+ * resumen siguiente).
+ */
+export const findNotInStatement = async (
+  uid: string,
+  accountId: string,
+  period: string,
+  lines: AnalyzedLine[],
+): Promise<NotInStatement[]> => {
+  const db = adminDb();
+  const [insSnap, statement] = await Promise.all([
+    db
+      .collection(`users/${uid}/installments`)
+      .where("accountId", "==", accountId)
+      .where("billingMonth", "==", period)
+      .get(),
+    db.doc(`users/${uid}/cardStatements/${accountId}_${period}`).get(),
+  ]);
+  const matched = new Set(lines.map((l) => l.duplicateOf).filter((id): id is string => !!id));
+  const replacedFijos = new Set(lines.map((l) => l.recurringId).filter((id): id is string => !!id));
+  const chargesIds = new Set(
+    [statement.data()?.chargesTransactionId, statement.data()?.chargesTransactionIdUSD].filter(
+      (id): id is string => typeof id === "string" && !!id,
+    ),
+  );
+  const missing = insSnap.docs
+    .map((d) => d.data())
+    .filter(
+      (i) =>
+        (i.kind === "expense" || i.kind === "income") &&
+        !i.projected &&
+        !matched.has(String(i.transactionId)) &&
+        !chargesIds.has(String(i.transactionId)) &&
+        !(i.recurringId && replacedFijos.has(String(i.recurringId))) &&
+        // La devolución de la percepción del dólar la trae el resumen siguiente.
+        !(i.kind === "income" && isDollarPerceptionRefund({ type: "tax", amount: -1, description: String(i.description ?? "") })),
+    );
+  if (missing.length === 0) return [];
+  const txs = await db.getAll(...[...new Set(missing.map((i) => String(i.transactionId)))].map((id) => db.doc(`users/${uid}/transactions/${id}`)));
+  const txById = new Map(txs.filter((t) => t.exists).map((t) => [t.id, t.data()!]));
+  return missing
+    .filter((i) => txById.has(String(i.transactionId)))
+    .map((i) => {
+      const tx = txById.get(String(i.transactionId))!;
+      const bought = (tx.purchaseDate as Timestamp | undefined)?.toDate();
+      const total = Number(i.totalInstallments) || 1;
+      return {
+        transactionId: String(i.transactionId),
+        description: String(i.description || tx.description || "Sin descripción"),
+        amount: round2(Number(i.amount) || 0),
+        currency: ((i.currency as Currency | undefined) ?? "ARS") as Currency,
+        kind: i.kind as "expense" | "income",
+        date: bought ? bought.toISOString().slice(0, 10) : null,
+        installment: total > 1 ? `${i.installmentNumber}/${total}` : null,
+        vaquitaId: typeof tx.vaquitaId === "string" ? tx.vaquitaId : null,
+      };
+    })
+    .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
 };
 
 // === Importación ===
@@ -612,9 +682,11 @@ export const loadStatementLines = async (
         }),
       );
     } else {
-      // Gastos y reintegros quedan en el resumen que se está importando.
+      // Gastos y reintegros quedan en el resumen que se está importando,
+      // salvo la devolución de la percepción del dólar: es del anterior.
+      const month = isDollarPerceptionRefund(line) ? addMonthsKey(period, -1) : period;
       ids.push(
-        await createTransactionAdmin({ ...base, totalAmount: amount, kind, installments: 1, forceFirstBillingMonth: period }),
+        await createTransactionAdmin({ ...base, totalAmount: amount, kind, installments: 1, forceFirstBillingMonth: month }),
       );
     }
     created += 1;
@@ -769,7 +841,46 @@ export interface DraftLinesResult {
   duplicates: number;
   /** Comercios cuya categoría quedó aprendida para la próxima. */
   rulesSaved: number;
+  /** Lo cargado en la tarjeta para este resumen que el resumen no trae. */
+  notInStatement: NotInStatement[];
 }
+
+/** Los renglones de un resumen leído por WhatsApp, como los del análisis de la web. */
+const draftAnalyzedLines = (draft: StatementDraft): AnalyzedLine[] =>
+  draft.lines.map((l, index): AnalyzedLine => {
+    const m = l.installment?.match(/(\d+)\s*\/\s*(\d+)/);
+    const k = m ? Number(m[1]) : null;
+    const n = m ? Number(m[2]) : null;
+    const hasInstallments = Boolean(k && n && n > 1 && k >= 1 && k <= n);
+    return {
+      index,
+      date: l.date && isYMD(l.date) ? l.date : null,
+      description: l.description,
+      amount: round2(l.amount),
+      currency: l.currency,
+      installmentNumber: hasInstallments ? k : null,
+      installmentsTotal: hasInstallments ? n : null,
+      type: hasInstallments && l.type === "purchase" ? "installment" : l.type,
+      merchantKey: normalizeMerchant(l.description),
+      suggestedCategoryId: null,
+      categorySource: null,
+      duplicateOf: null,
+    };
+  });
+
+/**
+ * Lo cargado en la tarjeta para un resumen leído por WhatsApp que el resumen
+ * no trae (para "Solo resumen": no carga nada, solo avisa).
+ */
+export const notInDraftStatement = async (
+  uid: string,
+  draft: StatementDraft,
+  accountId: string,
+): Promise<NotInStatement[]> => {
+  const analyzed = draftAnalyzedLines(draft);
+  await markDuplicates(uid, accountId, draft.period, analyzed);
+  return findNotInStatement(uid, accountId, draft.period, analyzed);
+};
 
 /**
  * Carga el detalle de un resumen confirmado por WhatsApp ("Guardar todo"):
@@ -792,29 +903,10 @@ export const loadStatementDraftLines = async (
     db.collection(`users/${uid}/recurring`).where("accountId", "==", accountId).get(),
   ]);
   const card = accounts.find((a) => a.id === accountId);
-  if (!card) return { created: 0, duplicates: 0, rulesSaved: 0 };
+  if (!card) return { created: 0, duplicates: 0, rulesSaved: 0, notInStatement: [] };
   const period = draft.period;
 
-  const analyzed: AnalyzedLine[] = draft.lines.map((l, index) => {
-    const m = l.installment?.match(/(\d+)\s*\/\s*(\d+)/);
-    const k = m ? Number(m[1]) : null;
-    const n = m ? Number(m[2]) : null;
-    const hasInstallments = Boolean(k && n && n > 1 && k >= 1 && k <= n);
-    return {
-      index,
-      date: l.date && isYMD(l.date) ? l.date : null,
-      description: l.description,
-      amount: round2(l.amount),
-      currency: l.currency,
-      installmentNumber: hasInstallments ? k : null,
-      installmentsTotal: hasInstallments ? n : null,
-      type: hasInstallments && l.type === "purchase" ? "installment" : l.type,
-      merchantKey: normalizeMerchant(l.description),
-      suggestedCategoryId: null,
-      categorySource: null,
-      duplicateOf: null,
-    };
-  });
+  const analyzed = draftAnalyzedLines(draft);
 
   // Cada suscripción, con su fijo (por cómo figura en el resumen o por el nombre).
   const fijos = recurringSnap.docs.map((d) => fijoInfo(d.id, d.data()));
@@ -838,6 +930,8 @@ export const loadStatementDraftLines = async (
     )),
   ];
   await markDuplicates(uid, accountId, period, analyzed);
+  // Antes de cargar los renglones (si no, lo recién cargado no cuenta).
+  const notInStatement = await findNotInStatement(uid, accountId, period, analyzed);
 
   const catKind = new Map(categories.map((c) => [c.id, c.kind]));
   const ruleByKey = new Map(rules.map((r) => [r.key, r.categoryId]));
@@ -875,5 +969,6 @@ export const loadStatementDraftLines = async (
     created: loaded.created,
     duplicates: analyzed.filter((l) => l.duplicateOf).length,
     rulesSaved: learned.size,
+    notInStatement,
   };
 };
