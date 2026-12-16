@@ -16,7 +16,7 @@ import { loadTransfersFor } from "./person-transfers";
 import { weatherDailyReminders } from "./weather-alerts";
 
 /**
- * Avisos del día (los corre el cron de Vercel una vez por día, a la mañana):
+ * Avisos del día (salen a las 7 de Argentina: ver `runDailyOnce` en cron-tick.ts):
  * - vencimiento de tarjetas (N días antes, según las preferencias),
  * - cierre de tarjetas (opcional),
  * - fijos que tocan hoy y todavía no se cargaron,

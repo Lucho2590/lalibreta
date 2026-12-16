@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import {
+  AlarmClock,
   CalendarDays,
   ChevronLeft,
   CloudSun,
@@ -48,6 +49,7 @@ const ICONS: Record<NovedadIcon, React.ComponentType<{ className?: string }>> = 
   gente: Handshake,
   resumen: FileText,
   fijos: Repeat,
+  recordatorios: AlarmClock,
 };
 
 // ---------------------------------------------------------------------------

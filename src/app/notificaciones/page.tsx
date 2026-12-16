@@ -2,10 +2,13 @@
 
 import { BackChevron } from "@/components/layout/back-button";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { doc, onSnapshot, serverTimestamp, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import {
+  AlarmClock,
   Check,
+  ChevronRight,
   ListChecks,
   Minus,
   Settings2,
@@ -101,6 +104,7 @@ export default function NotificacionesPage() {
           </div>
           <WatchSetupCard />
           <h2 className="pt-2 text-sm font-semibold text-muted-foreground">Qué querés que te avisemos</h2>
+          <RemindersLink />
           <PrefsCard />
         </TabsContent>
       </Tabs>
@@ -551,6 +555,25 @@ function InstallCard() {
 
 // ---------------------------------------------------------------------------
 
+function RemindersLink() {
+  return (
+    <Link href="/recordatorios" className="block">
+      <Card className="rounded-3xl transition hover:bg-muted/40">
+        <CardContent className="flex items-center gap-3 py-3">
+          <KindIcon kind="reminder" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium">Recordatorios</p>
+            <p className="text-xs text-muted-foreground">
+              Avisos a la hora que quieras, todos los días o una vez. También se los podés pedir al agente.
+            </p>
+          </div>
+          <ChevronRight className="size-4 text-muted-foreground" />
+        </CardContent>
+      </Card>
+    </Link>
+  );
+}
+
 function PrefsCard() {
   const { user } = useAuth();
   const [prefs, setPrefs] = useState<NotificationPrefs | null>(null);
@@ -620,7 +643,7 @@ function PrefsCard() {
         <PrefRow
           icon={CalendarDays}
           title="Agenda del día"
-          detail="A la mañana, las actividades que tenés para hoy."
+          detail="A las 7, las actividades que tenés para hoy."
           checked={prefs.agenda}
           onChange={(v) => save({ agenda: v })}
         />
@@ -673,7 +696,7 @@ function PrefsCard() {
         <PrefRow
           icon={CloudSun}
           title="Clima del día"
-          detail="A la mañana, el pronóstico de hoy donde estás."
+          detail="A las 7, el pronóstico de hoy donde estás."
           checked={prefs.weatherDaily}
           onChange={(v) => save({ weatherDaily: v })}
         />
@@ -750,6 +773,7 @@ const KIND_ICON: Record<NotificationKind, React.ComponentType<{ className?: stri
   "vaquita-payment": PiggyBank,
   "weather-alert": CloudLightning,
   "weather-daily": CloudSun,
+  reminder: AlarmClock,
   test: Sparkles,
 };
 

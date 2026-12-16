@@ -30,6 +30,8 @@ export type NotificationKind =
   // Clima
   | "weather-alert"
   | "weather-daily"
+  // Recordatorios que pidió el usuario
+  | "reminder"
   | "test";
 
 export interface AppNotification {

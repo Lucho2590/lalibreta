@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   Bell,
   CalendarDays,
   ClipboardCheck,
@@ -35,6 +36,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/cuentas", label: "Cuentas", icon: CreditCard },
   { href: "/agenda", label: "Agenda", icon: CalendarDays },
   { href: "/listas", label: "Listas", icon: ListChecks },
+  { href: "/recordatorios", label: "Recordatorios", icon: AlarmClock },
   { href: "/clima", label: "Clima", icon: CloudSun },
   { href: "/resumenes", label: "Importar resumen", icon: FileText },
   { href: "/fijos", label: "Fijos", icon: Repeat },

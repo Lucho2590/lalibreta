@@ -19,7 +19,8 @@ export type NovedadIcon =
   | "editar"
   | "gente"
   | "resumen"
-  | "fijos";
+  | "fijos"
+  | "recordatorios";
 
 export interface Novedad {
   id: string;
@@ -37,6 +38,16 @@ export interface Novedad {
 
 /** De la más nueva a la más vieja. */
 export const NOVEDADES: Novedad[] = [
+  {
+    id: "recordatorios",
+    date: "2026-12-16",
+    icon: "recordatorios",
+    title: "Recordatorios a la hora que quieras",
+    body: "Pedile al agente que te avise algo todos los días, algunos días de la semana o una sola vez, y te llega la notificación a esa hora. Los ves, pausás o borrás en Recordatorios. Y los avisos de la mañana (vencimientos, fijos, agenda y clima) ahora llegan a las 7.",
+    whatsapp: "avisame todos los días a las 8 que tome la pastilla",
+    href: "/recordatorios",
+    cta: "Ver recordatorios",
+  },
   {
     id: "tomar-gastos-compartidos",
     // Un día después de la anterior: quien ya la vio también ve esta.
