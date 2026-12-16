@@ -23,6 +23,7 @@ import { PROPOSE_BATCH_TOOL, proposeBatch } from "./batch-tool";
 import { AGENDA_TOOLS, AGENDA_TOOL_NAMES, runAgendaTool } from "./agenda-tool";
 import { WEATHER_TOOLS, WEATHER_TOOL_NAMES, runWeatherTool } from "./weather-tool";
 import { WATCH_TOOLS, WATCH_TOOL_NAMES, runWatchTool } from "./watch-tool";
+import { REMINDER_TOOLS, REMINDER_TOOL_NAMES, runRemindersTool } from "./reminders-tool";
 import { CONTACTS_TOOLS, CONTACTS_TOOL_NAMES, runContactsTool } from "./contacts-tool";
 import { personMatchScore } from "@/lib/domain/contact-info";
 import { LISTS_TOOLS, LISTS_TOOL_NAMES, resolveItems, resolveNode, runListsTool } from "./lists-tool";
@@ -896,6 +897,7 @@ export const TOOL_DEFINITIONS: ChatCompletionFunctionTool[] = [
   ...AGENDA_TOOLS,
   ...WEATHER_TOOLS,
   ...WATCH_TOOLS,
+  ...REMINDER_TOOLS,
   ...LISTS_TOOLS,
   ...VAQUITA_TOOLS,
   ...CONTACTS_TOOLS,
@@ -2220,6 +2222,7 @@ export const executeTool = async (
   if (AGENDA_TOOL_NAMES.has(name)) return runAgendaTool(ctx.uid, name, args);
   if (WEATHER_TOOL_NAMES.has(name)) return runWeatherTool(ctx.uid, name, args);
   if (WATCH_TOOL_NAMES.has(name)) return runWatchTool(ctx.uid, name, args);
+  if (REMINDER_TOOL_NAMES.has(name)) return runRemindersTool(ctx.uid, name, args);
   if (LISTS_TOOL_NAMES.has(name)) return runListsTool(ctx.uid, name, args);
   if (VAQUITA_TOOL_NAMES.has(name)) return runVaquitaTool(ctx, name, args);
   if (CONTACTS_TOOL_NAMES.has(name)) return runContactsTool(ctx, name, args);
