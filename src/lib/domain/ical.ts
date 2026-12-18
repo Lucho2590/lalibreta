@@ -19,10 +19,17 @@ export interface CalendarEvent {
   url?: string | null;
   /** ms epoch: última modificación (DTSTAMP). */
   updatedAt?: number;
+  /** Minutos que dura (si tiene hora). Por defecto, una hora. */
+  durationMin?: number;
+  /** Se repite estos días de la semana (0 = domingo … 6 = sábado). `date` es la primera vez. */
+  repeatDays?: number[];
+  /** Que el calendario avise a la hora del evento. */
+  alarm?: boolean;
 }
 
 /** Duración que se asume para las que tienen hora (la agenda no guarda fin). */
 const DEFAULT_DURATION_MIN = 60;
+const ICAL_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const AR_OFFSET_HOURS = 3;
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -41,11 +48,11 @@ const nextDay = (ymd: string) => {
 };
 
 /** Inicio y fin en UTC de una actividad con hora. */
-const timedRange = (date: string, time: string) => {
+const timedRange = (date: string, time: string, durationMin = DEFAULT_DURATION_MIN) => {
   const [y, m, d] = date.split("-").map(Number);
   const [hh, mm] = time.split(":").map(Number);
   const start = new Date(Date.UTC(y, m - 1, d, hh + AR_OFFSET_HOURS, mm));
-  const end = new Date(start.getTime() + DEFAULT_DURATION_MIN * 60_000);
+  const end = new Date(start.getTime() + durationMin * 60_000);
   return { start, end };
 };
 
@@ -87,15 +94,26 @@ const eventLines = (e: CalendarEvent, domain: string, now: Date): string[] => {
     `DTSTAMP:${utcStamp(e.updatedAt ? new Date(e.updatedAt) : now)}`,
   ];
   if (isTime(e.time)) {
-    const { start, end } = timedRange(e.date, e.time);
+    const { start, end } = timedRange(e.date, e.time, e.durationMin);
     lines.push(`DTSTART:${utcStamp(start)}`, `DTEND:${utcStamp(end)}`);
   } else {
     lines.push(`DTSTART;VALUE=DATE:${compactDate(e.date)}`, `DTEND;VALUE=DATE:${compactDate(nextDay(e.date))}`);
+  }
+  const days = [...new Set(e.repeatDays ?? [])].filter((d) => d >= 0 && d <= 6);
+  if (days.length === 7) lines.push("RRULE:FREQ=DAILY");
+  else if (days.length > 0) {
+    // DTSTART va en UTC, y BYDAY se cuenta en UTC: desde las 21 de Argentina ya es el día siguiente.
+    const shift = isTime(e.time) && timedRange(e.date, e.time).start.getUTCDate() !== Number(e.date.slice(8, 10)) ? 1 : 0;
+    const byDay = days.map((d) => (d + shift) % 7).sort((a, b) => a - b);
+    lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${byDay.map((d) => ICAL_DAYS[d]).join(",")}`);
   }
   lines.push(`SUMMARY:${escapeText(e.title)}`);
   if (e.location) lines.push(`LOCATION:${escapeText(e.location)}`);
   if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description)}`);
   if (e.url) lines.push(`URL:${e.url}`);
+  if (e.alarm) {
+    lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapeText(e.title)}`, "TRIGGER:PT0M", "END:VALARM");
+  }
   lines.push("END:VEVENT");
   return lines;
 };
@@ -130,7 +148,7 @@ export const buildICalendar = (
 export const googleCalendarEventUrl = (e: CalendarEvent): string => {
   const dates = isTime(e.time)
     ? (() => {
-        const { start, end } = timedRange(e.date, e.time);
+        const { start, end } = timedRange(e.date, e.time, e.durationMin);
         return `${utcStamp(start)}/${utcStamp(end)}`;
       })()
     : `${compactDate(e.date)}/${compactDate(nextDay(e.date))}`;

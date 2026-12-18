@@ -59,6 +59,14 @@ const safe = async <T>(label: string, fn: () => Promise<T>): Promise<T | { error
   }
 };
 
+/**
+ * Deja en `cronState/tick` cuándo corrió el último tick (y qué mandó), para
+ * saber si cron-job.org lo está llamando: si `at` tiene más de un par de
+ * minutos, los recordatorios no están saliendo.
+ */
+export const markTick = (now: Date, reminders: unknown) =>
+  safe("marca", () => adminDb().collection("cronState").doc("tick").set({ at: now.getTime(), reminders }));
+
 /** Recordatorios: rápido, va en la respuesta del tick. */
 export const tickReminders = (now = new Date()) => safe("recordatorios", () => runDueReminders(now.getTime()));
 

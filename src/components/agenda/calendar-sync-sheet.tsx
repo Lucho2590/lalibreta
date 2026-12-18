@@ -59,7 +59,7 @@ export function CalendarSyncSheet({ open, onOpenChange }: { open: boolean; onOpe
         <div className="space-y-5 px-5 pb-6 pt-1 text-sm">
           <p className="text-muted-foreground">
             Agregá tu agenda de La Libreta a Google Calendar o al calendario del celular. Lo que agendes acá (o por
-            WhatsApp) aparece solo allá.
+            WhatsApp) aparece solo allá, y también tus recordatorios.
           </p>
 
           {!feed ? (
