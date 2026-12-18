@@ -148,7 +148,7 @@ export function AddressBookButton() {
         name: r.name,
         phone: r.phones[0] ? formatPhone(r.phones[0]) : null,
         email: r.emails[0] ?? null,
-      });
+      }, { reuseByName: true });
       patch(i, { offlineContactId: id });
     } catch (err) {
       toast.error(errorText(err));

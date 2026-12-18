@@ -182,6 +182,8 @@ export interface Account {
   currencies?: Currency[] | null;
   /** Cuenta principal del usuario (donde cobra). Una sola. */
   isMain?: boolean | null;
+  /** Cobacha de ahorro (ej. «Fondo de emergencia»): se ve, pero no suma en «Disponible». */
+  savings?: boolean | null;
   /** Saldo con el que arranca la cuenta, por moneda. */
   openingBalances?: Partial<Record<Currency, number>> | null;
   openingDate?: Timestamp | null;

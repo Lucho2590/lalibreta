@@ -66,6 +66,7 @@ export function AccountForm({
     account?.currencies?.length ? account.currencies : ["ARS"],
   );
   const [isMain, setIsMain] = useState<boolean>(account?.isMain ?? false);
+  const [savings, setSavings] = useState<boolean>(account?.savings ?? false);
   // Saldo inicial por moneda (texto como lo escribe el usuario).
   const [opening, setOpening] = useState<Partial<Record<Currency, string>>>(() =>
     Object.fromEntries(
@@ -100,6 +101,7 @@ export function AccountForm({
     return {
       currencies: effCurrencies,
       isMain: type === "reserve" ? false : isMain,
+      savings: type === "reserve" ? savings : null,
       openingBalances: hasOpening ? balances : null,
       openingDate: hasOpening ? (account?.openingDate ?? Timestamp.now()) : null,
     };
@@ -297,6 +299,22 @@ export function AccountForm({
               </div>
             ))}
           </div>
+
+          {isReserve && (
+            <div className="flex items-center justify-between gap-3">
+              <span>
+                <span className="block text-sm font-medium">Es un ahorro</span>
+                <span className="block text-xs text-muted-foreground">
+                  Se ve en tus cuentas, pero no suma en «Disponible»: no es plata para gastar.
+                </span>
+              </span>
+              <Switch
+                checked={savings}
+                onCheckedChange={(v) => setSavings(Boolean(v))}
+                aria-label="Es un ahorro"
+              />
+            </div>
+          )}
 
           {!isReserve && (
           <div className="flex items-center justify-between gap-3">

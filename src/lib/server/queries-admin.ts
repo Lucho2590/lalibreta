@@ -13,6 +13,7 @@ import {
 import {
   computeAccountBalances,
   totalAvailable,
+  totalSaved,
   type Money,
 } from "@/lib/domain/balances";
 import { buildSplitAdjustment } from "@/lib/domain/debts";
@@ -46,6 +47,8 @@ export interface ServerAccountInfo {
   /** Monedas de la cuenta (tarjetas: ARS y USD). */
   currencies: Currency[];
   isMain: boolean;
+  /** Cobacha de ahorro: no suma en «Disponible». */
+  savings: boolean;
   openingBalances: Partial<Record<Currency, number>> | null;
   createdAt: Date | null;
 }
@@ -74,6 +77,7 @@ export const loadAccounts = async (uid: string): Promise<ServerAccountInfo[]> =>
         currencies: data.currencies as Currency[] | undefined,
       }),
       isMain: data.isMain === true,
+      savings: data.type === "reserve" && data.savings === true,
       openingBalances: (data.openingBalances as Partial<Record<Currency, number>> | undefined) ?? null,
       createdAt: (data.createdAt as Timestamp | undefined)?.toDate() ?? null,
     };
@@ -308,8 +312,10 @@ export interface BalancesSnapshot {
     /** Cuentas: saldo. Tarjetas: lo que se debe. */
     amounts: Money;
   }>;
-  /** Suma de las cuentas (sin tarjetas). */
+  /** Suma de las cuentas (sin tarjetas ni cobachas de ahorro). */
   available: Money;
+  /** Suma de las cobachas de ahorro (no es plata para usar). */
+  saved: Money;
   /** Suma de lo que se debe de tarjetas. */
   cardDebt: Money;
 }
@@ -339,6 +345,7 @@ export const getBalances = async (
       amounts: balances.get(a.id)!.amounts,
     })),
     available: totalAvailable(active, balances),
+    saved: totalSaved(active, balances),
     cardDebt,
   };
 };

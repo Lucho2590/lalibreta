@@ -148,6 +148,8 @@ export interface AccountDraftItem {
   /** No aplica a tarjetas. */
   currencies?: Array<Currency>;
   isMain?: boolean;
+  /** Cobacha de ahorro: no suma en «Disponible». */
+  savings?: boolean;
   openingBalances?: Partial<Record<Currency, number>> | null;
 }
 

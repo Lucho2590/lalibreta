@@ -26,6 +26,8 @@ export interface CreateAccountInput {
   /** Monedas (no aplica a tarjetas). Default ["ARS"]. */
   currencies?: Currency[] | null;
   isMain?: boolean;
+  /** Solo cobachas: ahorro que no suma en «Disponible». */
+  savings?: boolean;
   openingBalances?: Partial<Record<Currency, number>> | null;
 }
 
@@ -55,6 +57,7 @@ export const createAccountAdmin = async (
   if (input.last4) data.last4 = input.last4;
   // Cobacha: vive dentro de otra cuenta y tiene una sola moneda.
   if (input.type === "reserve" && input.parentId) data.parentId = input.parentId;
+  if (input.type === "reserve" && input.savings) data.savings = true;
   if (input.type !== "credit") {
     data.currencies = input.currencies?.length ? input.currencies : ["ARS"];
     const opening = Object.fromEntries(

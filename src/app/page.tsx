@@ -26,9 +26,9 @@ import {
   sumByAccount,
   sumByCategory,
 } from "@/lib/domain/balance";
-import { computeAccountBalances, totalAvailable } from "@/lib/domain/balances";
+import { computeAccountBalances, isSavings, totalAvailable, totalSaved } from "@/lib/domain/balances";
 import { sortAccounts } from "@/lib/domain/accounts";
-import { CARD_CURRENCIES, FOREIGN_CURRENCIES, accountCurrencies, paymentMonthOf, type Currency } from "@/lib/domain/types";
+import { CARD_CURRENCIES, CURRENCIES, FOREIGN_CURRENCIES, accountCurrencies, paymentMonthOf, type Currency } from "@/lib/domain/types";
 import { currencyLabel, currencySymbol, formatCurrency, formatMoney, formatMonth, formatShortDate, moneyFormatter } from "@/lib/format";
 import { cardFloorMonth, summarizeCardMonth } from "@/lib/domain/card-summary";
 import { monthRates } from "@/lib/domain/exchanges";
@@ -89,6 +89,9 @@ export default function Dashboard() {
     [activeAccounts, allInstallments],
   );
   const available = useMemo(() => totalAvailable(activeAccounts, balances), [activeAccounts, balances]);
+  // Cobachas de ahorro: se ven, pero no suman en «Disponible».
+  const saved = useMemo(() => totalSaved(activeAccounts, balances), [activeAccounts, balances]);
+  const savedCurrencies = CURRENCIES.filter((c) => Math.abs(saved[c]) >= 0.01);
 
   const sortedCategories = useMemo(() => {
     // Hasta que cargan las categorías no se muestra nada (si no, todas las
@@ -239,16 +242,21 @@ export default function Dashboard() {
                 {sortAccounts(activeAccounts.filter((a) => a.type !== "credit"))
                   .map((a) => {
                     const b = balances.get(a.id);
+                    const isSaving = isSavings(a);
                     return (
                       <Link
                         key={a.id}
                         href={`/cuentas/${a.id}`}
-                        className="flex items-start justify-between gap-2 text-sm hover:opacity-80"
+                        className={cn(
+                          "flex items-start justify-between gap-2 text-sm hover:opacity-80",
+                          isSaving && "text-muted-foreground",
+                        )}
                       >
                         <span className="truncate font-medium">
                           {a.isMain && <span title="Cuenta principal">⭐ </span>}
-                          {a.type === "reserve" && <span title="Cobacha">🫙 </span>}
+                          {a.type === "reserve" && <span title={isSaving ? "Ahorro" : "Cobacha"}>🫙 </span>}
                           {a.name}
+                          {isSaving && <span className="font-normal"> · ahorro</span>}
                         </span>
                         <span className="text-right tabular-nums">
                           {accountCurrencies(a).map((c) => (
@@ -302,6 +310,18 @@ export default function Dashboard() {
                     <p className="mt-1 text-right text-xs text-muted-foreground">
                       ≈ {formatCurrency(sumInARS(available, fx.rates))} en pesos
                     </p>
+                  )}
+                  {savedCurrencies.length > 0 && (
+                    <div className="mt-1.5 flex justify-between text-xs text-muted-foreground">
+                      <span>Ahorrado aparte (no suma)</span>
+                      <span className="text-right tabular-nums">
+                        {savedCurrencies.map((c) => (
+                          <span key={c} className="block">
+                            {formatMoney(saved[c], c)}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
                   )}
                 </div>
               </CardContent>

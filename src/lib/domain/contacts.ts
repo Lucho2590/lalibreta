@@ -5,11 +5,12 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   updateDoc,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase/client";
-import { cleanNicknames, cleanPayAliases, contactIdFromEmail, type PayAlias } from "./contact-info";
+import { cleanNicknames, cleanPayAliases, contactIdFromEmail, normName, type PayAlias } from "./contact-info";
 
 export const contactsCollectionPath = (uid: string): string =>
   `users/${uid}/contacts`;
@@ -80,15 +81,38 @@ const infoFields = (input: ContactInfoInput, mainName: string | null) => ({
 });
 
 /**
+ * Contacto sin la app que ya tengo con ese nombre o apodo (sin mayúsculas ni
+ * acentos). Misma regla que usa el agente (ensureOfflineContact).
+ */
+export const findOfflineContactByName = async (uid: string, name: string): Promise<string | null> => {
+  const n = normName(name);
+  if (!n) return null;
+  const snap = await getDocs(collection(db, contactsCollectionPath(uid)));
+  const found = snap.docs.find((d) => {
+    const c = d.data() as { displayName?: string | null; nicknames?: string[] | null; linkedUid?: string | null; kind?: string | null };
+    if (c.linkedUid || c.kind === "app") return false;
+    return [c.displayName, ...(c.nicknames ?? [])].some((x) => !!x && normName(x) === n);
+  });
+  return found?.id ?? null;
+};
+
+/**
  * Contacto de alguien que no usa la app (para repartirle gastos o anotar
  * préstamos y que la app me recuerde cobrarle). El nombre es obligatorio.
+ * Con reuseByName, si ya hay uno con ese nombre o apodo, devuelve ese en vez
+ * de crear otro (así no quedan dos "Pau").
  */
 export const addOfflineContact = async (
   uid: string,
   input: ContactInfoInput & { name: string; email?: string | null },
+  opts: { reuseByName?: boolean } = {},
 ): Promise<string> => {
   const email = input.email?.trim().toLowerCase() || null;
   const name = input.name.trim();
+  if (opts.reuseByName && !email) {
+    const existing = await findOfflineContactByName(uid, name);
+    if (existing) return existing;
+  }
   const data = {
     displayName: name,
     email,

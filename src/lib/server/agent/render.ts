@@ -107,6 +107,7 @@ const accountLine = (a: AccountDraft["accounts"][number]) => {
     if (a.accountType === "reserve" && a.parentName) line += ` · dentro de ${a.parentName}`;
     line += ` · ${cs.map((c) => currencySymbol(c)).join(" y ")}`;
     if (a.isMain) line += " · ⭐ principal";
+    if (a.accountType === "reserve" && a.savings) line += " · ahorro (no suma en Disponible)";
     const ob = a.openingBalances;
     const parts = ob ? moneyParts(ob) : [];
     if (parts.length) line += `\n   saldo inicial: ${parts.join(" + ")}`;

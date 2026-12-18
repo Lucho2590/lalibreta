@@ -16,7 +16,7 @@ export const emptyMoney = (): Money => zeroMoney();
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-type AccountLike = Pick<Account, "id" | "type" | "currencies" | "openingBalances"> & {
+type AccountLike = Pick<Account, "id" | "type" | "currencies" | "openingBalances" | "savings"> & {
   type: AccountType;
   /** Cuándo se agregó (Timestamp del SDK o Date): lo anterior de una tarjeta se da por pagado. */
   createdAt?: { toDate(): Date } | Date | null;
@@ -104,14 +104,27 @@ export const computeAccountBalances = (
   return result;
 };
 
-/** Total de las cuentas (sin tarjetas) por moneda. */
+/** Cobacha de ahorro: se ve, pero no es plata para usar. */
+export const isSavings = (a: Pick<AccountLike, "type" | "savings">) => a.type === "reserve" && a.savings === true;
+
+/** Total de las cuentas (sin tarjetas ni cobachas de ahorro) por moneda. */
 export const totalAvailable = (
+  accounts: AccountLike[],
+  balances: Map<string, AccountBalance>,
+): Money => sumBalances(accounts.filter((a) => a.type !== "credit" && !isSavings(a)), balances);
+
+/** Total de las cobachas de ahorro por moneda. */
+export const totalSaved = (
+  accounts: AccountLike[],
+  balances: Map<string, AccountBalance>,
+): Money => sumBalances(accounts.filter(isSavings), balances);
+
+const sumBalances = (
   accounts: AccountLike[],
   balances: Map<string, AccountBalance>,
 ): Money => {
   const total = emptyMoney();
   for (const a of accounts) {
-    if (a.type === "credit") continue;
     const b = balances.get(a.id);
     if (!b) continue;
     for (const c of CURRENCIES) total[c] += b.amounts[c];
