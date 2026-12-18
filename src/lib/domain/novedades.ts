@@ -39,6 +39,15 @@ export interface Novedad {
 /** De la más nueva a la más vieja. */
 export const NOVEDADES: Novedad[] = [
   {
+    id: "recordatorios-en-el-calendario",
+    date: "2026-12-18",
+    icon: "recordatorios",
+    title: "Tus recordatorios, en tu calendario",
+    body: "Si ya sumaste la agenda a Google Calendar o al calendario del celular, ahora también aparecen tus recordatorios, a su hora y con los días en que se repiten. Puede tardar unas horas en verse la primera vez.",
+    href: "/recordatorios",
+    cta: "Ver mis recordatorios",
+  },
+  {
     id: "cobachas-de-ahorro",
     date: "2026-12-18",
     icon: "inicio",

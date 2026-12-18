@@ -4,13 +4,15 @@ import { randomBytes } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "./firebase-admin";
 import { listAgenda } from "./activities";
+import { listReminders } from "./reminders";
 import { todayYMD } from "./time";
 import { buildICalendar } from "@/lib/domain/ical";
 import { activityToEvent } from "@/lib/domain/activity-calendar";
+import { reminderToEvent } from "@/lib/domain/reminder-calendar";
 import type { Activity } from "@/lib/domain/activity-model";
 
 /**
- * Suscripción a la agenda desde Google Calendar / iPhone / Outlook.
+ * Suscripción a la agenda (y los recordatorios) desde Google Calendar / iPhone / Outlook.
  *
  * Cada usuario tiene un link privado `/api/agenda/ics/<token>.ics`. Los
  * calendarios no pueden mandar login, así que el token ES la llave: largo,
@@ -66,8 +68,17 @@ const goingActivities = async (uid: string) =>
     return me?.status === "owner" || me?.status === "accepted";
   });
 
+/** Los recordatorios activos (y los de una vez que ya sonaron, de los últimos 90 días). */
+const reminderEvents = async (uid: string, appUrl: string) => {
+  const since = addDays(todayYMD(), -PAST_DAYS);
+  return (await listReminders(uid))
+    .map((r) => reminderToEvent(r, appUrl))
+    .filter((e): e is NonNullable<typeof e> => !!e && (!!e.repeatDays?.length || e.date >= since));
+};
+
 export const buildUserCalendar = async (uid: string, appUrl: string): Promise<string> => {
-  const events = (await goingActivities(uid)).map((a) => activityToEvent(a, uid, appUrl));
+  const [activities, reminders] = await Promise.all([goingActivities(uid), reminderEvents(uid, appUrl)]);
+  const events = [...activities.map((a) => activityToEvent(a, uid, appUrl)), ...reminders];
   return buildICalendar(events, { name: "La Libreta", domain: UID_DOMAIN });
 };
 

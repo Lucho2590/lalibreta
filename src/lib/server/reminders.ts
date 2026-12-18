@@ -94,7 +94,18 @@ const validate = (input: ReminderInput, now: number): Omit<Reminder, "id" | "uid
 
 export const createReminder = async (uid: string, input: ReminderInput, now = Date.now()): Promise<Reminder> => {
   const data = validate(input, now);
-  const count = (await col().where("uid", "==", uid).count().get()).data().count;
+  const mine = (await col().where("uid", "==", uid).get()).docs.map((d) => toReminder(d.id, d.data()));
+  // Si ya hay uno igual y activo (el agente a veces lo pide dos veces), devolver ese.
+  const same = mine.find(
+    (r) =>
+      r.active &&
+      r.text.toLowerCase() === data.text.toLowerCase() &&
+      r.time === data.time &&
+      r.date === data.date &&
+      r.days.join() === data.days.join(),
+  );
+  if (same) return same;
+  const count = mine.length;
   if (count >= MAX_REMINDERS_PER_USER) {
     throw new ReminderError(`Ya tenés ${count} recordatorios: borrá alguno para sumar otro.`);
   }
