@@ -1,6 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { Timestamp } from "firebase-admin/firestore";
 import { z } from "zod";
 import { exchangeDiffOf } from "@/lib/domain/exchanges";
 import type { ChatCompletionFunctionTool } from "openai/resources/chat/completions";
@@ -37,7 +38,7 @@ import { createSplitRule, deleteSplitRule, loadSplitRules } from "../split-rules
 import { fijoForLine, normalizeMerchant } from "@/lib/domain/merchants";
 import { adminDb } from "../firebase-admin";
 import { PeopleError, respondConnection } from "../connections";
-import { respondSplit } from "../splits";
+import { createSplit, respondSplit } from "../splits";
 import { respondPersonTransfer } from "../person-transfers";
 import { computeShares, type PersonRef } from "@/lib/domain/people";
 import { computePeopleLedger, ledgerTotal } from "@/lib/domain/debts";
@@ -192,6 +193,11 @@ export const TOOL_DEFINITIONS: ChatCompletionFunctionTool[] = [
             required: ["list", "item"],
             additionalProperties: false,
           },
+          duplicateOk: {
+            type: "boolean",
+            description:
+              "Solo si el sistema avisó que ya hay uno igual guardado y el usuario confirmó que es OTRO gasto distinto (no el mismo).",
+          },
         },
         required: ["kind", "amount", "description", "accountId", "date"],
         additionalProperties: false,
@@ -244,6 +250,11 @@ export const TOOL_DEFINITIONS: ChatCompletionFunctionTool[] = [
                 isMain: {
                   type: "boolean",
                   description: "true si es la cuenta principal (donde cobra). Solo una.",
+                },
+                savings: {
+                  type: "boolean",
+                  description:
+                    'Solo cobachas: true si es un ahorro que no quiere contar como plata para gastar ("fondo de emergencia", "ahorro", "no la quiero ver en lo disponible"). Se ve, pero no suma en «Disponible».',
                 },
                 opening: {
                   type: "array",
@@ -737,7 +748,7 @@ export const TOOL_DEFINITIONS: ChatCompletionFunctionTool[] = [
     function: {
       name: "get_balances",
       description:
-        "Saldos actuales: cuánto hay en cada cuenta (en pesos y dólares), cuánto se debe de cada tarjeta, el total disponible y su equivalente en pesos (cotización BCRA).",
+        "Saldos actuales: cuánto hay en cada cuenta (en pesos y dólares), cuánto se debe de cada tarjeta, el total disponible y su equivalente en pesos (cotización BCRA). Las cobachas de ahorro no suman en available: van aparte en savedApart (ahorrado, no es plata para gastar).",
       parameters: { type: "object", properties: {}, additionalProperties: false },
     },
   },
@@ -874,6 +885,37 @@ export const TOOL_DEFINITIONS: ChatCompletionFunctionTool[] = [
   {
     type: "function",
     function: {
+      name: "split_transaction",
+      description:
+        'Dividir un gasto que YA ESTÁ GUARDADO ("el Candelight que cargué recién, dividilo con Lucho y Estefanía", "lo del súper de ayer era a medias con Orne"). transactionId sale de list_recent_transactions. No crea otro gasto: le agrega el reparto al que ya está. Nunca uses propose_transaction para esto (lo duplica).',
+      parameters: {
+        type: "object",
+        properties: {
+          transactionId: { type: "string", description: "id del gasto (de list_recent_transactions)" },
+          people: {
+            type: "array",
+            description: "Con quién y cuánto (como en split de propose_transaction)",
+            items: {
+              type: "object",
+              properties: {
+                person: { type: "string", description: "person de la lista Personas" },
+                newName: { type: "string", description: "Alguien SIN la app que no está en Personas (se agrega)" },
+                percent: { type: "number" },
+                amount: { type: "number" },
+              },
+              additionalProperties: false,
+            },
+          },
+          mode: { type: "string", enum: ["installments", "lump"], description: "En cuotas: si te lo paga en cuotas (default) o todo junto" },
+        },
+        required: ["transactionId", "people"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "respond_pending",
       description:
         'Responde algo de "Para responder": una conexión, un gasto que le asignaron (split) o una transferencia que registró otra persona.',
@@ -943,6 +985,7 @@ const proposeSchema = z.object({
     })
     .optional(),
   listItem: z.object({ list: z.string().trim().min(1), item: z.string().trim().min(1) }).optional(),
+  duplicateOk: z.boolean().optional(),
 });
 
 const accountItemSchema = z.object({
@@ -955,6 +998,7 @@ const accountItemSchema = z.object({
   last4: optStr.refine((v) => !v || /^\d{4}$/.test(v), "last4 debe tener 4 dígitos"),
   currencies: z.array(z.enum(CURRENCIES)).optional(),
   isMain: z.boolean().optional(),
+  savings: z.boolean().optional(),
   opening: z.array(z.object({ currency: z.enum(CURRENCIES), amount: z.number() })).max(10).optional(),
 });
 
@@ -1056,6 +1100,21 @@ const splitAlwaysSchema = z.object({
     )
     .max(10)
     .optional(),
+  mode: z.enum(["installments", "lump"]).optional(),
+});
+const splitTransactionSchema = z.object({
+  transactionId: z.string().trim().min(1),
+  people: z
+    .array(
+      z.object({
+        person: optStr,
+        newName: z.string().trim().max(60).optional(),
+        percent: z.number().positive().max(100).optional(),
+        amount: z.number().positive().optional(),
+      }),
+    )
+    .min(1)
+    .max(10),
   mode: z.enum(["installments", "lump"]).optional(),
 });
 const respondPendingSchema = z.object({
@@ -1230,6 +1289,29 @@ const BUILT_MESSAGE =
 
 // ---------- propose_transaction ----------
 
+/** Un movimiento igual (cuenta, monto, tipo y fecha) guardado en las últimas 2 horas. */
+const recentTwin = async (
+  uid: string,
+  t: { accountId: string; amount: number; kind: string; date: string },
+): Promise<{ id: string; description: string; minutesAgo: number } | null> => {
+  const since = Timestamp.fromMillis(Date.now() - 2 * 60 * 60 * 1000);
+  const snap = await adminDb().collection(`users/${uid}/transactions`).where("createdAt", ">=", since).get();
+  for (const d of snap.docs) {
+    const x = d.data();
+    const purchase = x.purchaseDate instanceof Timestamp ? todayYMD(x.purchaseDate.toDate()) : null;
+    if (
+      x.accountId === t.accountId &&
+      x.kind === t.kind &&
+      Math.abs(Number(x.totalAmount ?? 0) - t.amount) < 0.01 &&
+      purchase === t.date
+    ) {
+      const created = x.createdAt instanceof Timestamp ? x.createdAt.toMillis() : Date.now();
+      return { id: d.id, description: String(x.description ?? ""), minutesAgo: Math.max(1, Math.round((Date.now() - created) / 60000)) };
+    }
+  }
+  return null;
+};
+
 const proposeTransaction = async (ctx: ToolContext, raw: unknown): Promise<ToolResult> => {
   const parsed = proposeSchema.safeParse(raw);
   if (!parsed.success) return issues(parsed.error);
@@ -1327,6 +1409,19 @@ const proposeTransaction = async (ctx: ToolContext, raw: unknown): Promise<ToolR
       listTitle: nodePath(tree.byId, r.node),
       itemTitle: item?.title ?? args.listItem.item,
     };
+  }
+
+  // Lo mismo ya guardado hace un rato: casi siempre es que quiere dividirlo o corregirlo, no cargar otro.
+  if (!args.duplicateOk && !sharedEntry) {
+    const twin = await recentTwin(ctx.uid, { accountId: account.id, amount: round2(args.amount), kind: args.kind, date: args.date });
+    if (twin) {
+      return {
+        error:
+          `Ya está guardado «${twin.description}» por el mismo monto, misma cuenta y fecha (id ${twin.id}, cargado hace ${twin.minutesAgo} min). ` +
+          "Si quiere dividirlo, usá split_transaction con ese id; si quiere corregirlo, decile cómo hacerlo en la app. " +
+          "No lo vuelvas a cargar. Solo si te confirma que es OTRO gasto distinto, volvé a llamar con duplicateOk: true.",
+      };
+    }
   }
 
   const isCreditExpense = account.type === "credit" && args.kind === "expense";
@@ -1440,6 +1535,7 @@ const proposeAccounts = (ctx: ToolContext, raw: unknown): ToolResult => {
             return {
               currencies: [cur],
               isMain: false,
+              savings: a.savings === true,
               openingBalances: opening ? { [cur]: opening } : null,
             };
           })()
@@ -2510,10 +2606,18 @@ export const executeTool = async (
       return {
         accounts: b.accounts.map((a) => ({
           name: a.name,
-          kind: a.type === "credit" ? "tarjeta (lo que se debe)" : a.isMain ? "cuenta principal" : "cuenta",
+          kind:
+            a.type === "credit"
+              ? "tarjeta (lo que se debe)"
+              : ctx.accounts.find((x) => x.id === a.id)?.savings
+                ? "cobacha de ahorro (no suma en available)"
+                : a.isMain
+                  ? "cuenta principal"
+                  : "cuenta",
           ...pick(a.amounts, ctx.accounts.find((x) => x.id === a.id)?.currencies),
         })),
         available: pick(b.available),
+        ...(nonZeroCurrencies(b.saved).length ? { savedApart: pick(b.saved, []) } : {}),
         cardDebt: pick(b.cardDebt),
         rates: fx
           ? {
@@ -2694,6 +2798,48 @@ export const executeTool = async (
       }
     }
 
+    case "split_transaction": {
+      const parsed = splitTransactionSchema.safeParse(args);
+      if (!parsed.success) return issues(parsed.error);
+      const a = parsed.data;
+      const txSnap = await adminDb().doc(`users/${ctx.uid}/transactions/${a.transactionId}`).get();
+      const tx = txSnap.data();
+      if (!tx) return { error: "No encontré ese gasto: buscalo con list_recent_transactions y usá su id." };
+      if (tx.kind !== "expense") return { error: "Solo los gastos se pueden dividir." };
+      if (tx.vaquitaId) return { error: "Ese gasto es de una vaquita: se divide dentro de la vaquita." };
+      const participants = [];
+      const names: { name: string; isApp: boolean }[] = [];
+      for (const p of a.people) {
+        const who = resolveAgentPerson(ctx, p.person, p.newName);
+        if ("error" in who) return { error: who.error };
+        if (p.percent == null && p.amount == null) return { error: `Falta cuánto le toca a ${who.name} (percent o amount).` };
+        participants.push({
+          ref: who.ref ?? (await ensureOfflineContact(ctx.uid, who.newName ?? who.name)),
+          shareType: (p.percent != null ? "percent" : "amount") as "percent" | "amount",
+          value: p.percent ?? p.amount!,
+        });
+        names.push({ name: who.name.split(" ")[0], isApp: who.isApp });
+      }
+      try {
+        await createSplit({ uid: ctx.uid }, { txId: a.transactionId, mode: a.mode ?? "installments", participants });
+      } catch (err) {
+        if (err instanceof PeopleError) return { error: err.message };
+        throw err;
+      }
+      const apps = names.filter((n) => n.isApp).map((n) => n.name);
+      const offline = names.filter((n) => !n.isApp).map((n) => n.name);
+      return {
+        ok: true,
+        message: [
+          `Listo: dividí «${String(tx.description ?? "el gasto")}» (el que ya estaba guardado, no cargué otro).`,
+          apps.length ? `A ${apps.join(" y ")} le${apps.length > 1 ? "s" : ""} llegó para aceptar su parte.` : "",
+          offline.length ? `Anoté que ${offline.join(" y ")} te debe${offline.length > 1 ? "n" : ""} su parte.` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      };
+    }
+
     case "respond_pending": {
       const parsed = respondPendingSchema.safeParse(args);
       if (!parsed.success) return issues(parsed.error);
@@ -2741,9 +2887,23 @@ export const executeTool = async (
       const parsed = recentSchema.safeParse(args);
       if (!parsed.success) return issues(parsed.error);
       const list = await listRecentTransactions(ctx.uid, parsed.data.limit ?? 5);
+      // Cuáles ya están divididos (para no dividirlos de nuevo ni cargarlos otra vez).
+      const splitIds = new Set<string>();
+      const ids = list.map((t) => t.id);
+      for (let i = 0; i < ids.length; i += 30) {
+        const snap = await adminDb()
+          .collection("splits")
+          .where("ownerTxId", "in", ids.slice(i, i + 30))
+          .get();
+        for (const d of snap.docs) {
+          const sp = d.data();
+          if (sp.ownerUid === ctx.uid && sp.status === "active") splitIds.add(String(sp.ownerTxId));
+        }
+      }
       return {
         transactions: list.map((t) => ({
           ...t,
+          ...(splitIds.has(t.id) ? { split: true } : {}),
           date: formatShortDateAR(t.date),
           ...(t.dueDate ? { dueDate: formatShortDateAR(t.dueDate) } : {}),
         })),

@@ -39,6 +39,25 @@ export interface Novedad {
 /** De la más nueva a la más vieja. */
 export const NOVEDADES: Novedad[] = [
   {
+    id: "cobachas-de-ahorro",
+    date: "2026-12-18",
+    icon: "inicio",
+    title: "Cobachas de ahorro, aparte",
+    body: "Marcá una cobacha como ahorro (un fondo de emergencia, por ejemplo) y se sigue viendo en tus cuentas, pero ya no suma en «Disponible»: abajo te mostramos cuánto tenés ahorrado aparte.",
+    whatsapp: "Creame una cobacha de ahorro «Fondo de emergencia» en Mercado Pago",
+    href: "/cuentas",
+    cta: "Ver mis cuentas",
+  },
+  {
+    id: "cuentas-con-gente-por-mes",
+    date: "2026-12-17",
+    icon: "gente",
+    title: "Con cada persona, mes a mes",
+    body: "En la ficha de cada persona ahora ves la diferencia de cada mes: movete con las flechas de arriba para ver la de otro mes. Abajo, «Deuda total» te dice cuánto queda contando todo. Y en el historial, lo que se paga más adelante aparece en gris con «se paga en enero».",
+    href: "/compartidas",
+    cta: "Ver cuentas con gente",
+  },
+  {
     id: "recordatorios",
     date: "2026-12-16",
     icon: "recordatorios",

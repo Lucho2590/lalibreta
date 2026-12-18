@@ -44,6 +44,7 @@ export function PersonSearch({
   busy = false,
   placeholder = "Nombre, WhatsApp o email",
   foundHint,
+  lookup = true,
 }: {
   people: PersonOption[];
   /** Qué tan sugerida es cada persona (0 = nada): las sugeridas se muestran sin escribir. */
@@ -55,11 +56,13 @@ export function PersonSearch({
   placeholder?: string;
   /** Qué pasa si elige a alguien de La Libreta que no es su contacto (ej. "se vincula cuando acepte"). */
   foundHint?: string;
+  /** Buscar en La Libreta por WhatsApp / email (si no, solo entre sus contactos). */
+  lookup?: boolean;
 }) {
   const { user } = useAuth();
   const [text, setText] = useState("");
   const [inviteName, setInviteName] = useState("");
-  const { query, loading, result, error } = useContactLookup(text);
+  const { query, loading, result, error } = useContactLookup(lookup ? text : "");
   const t = norm(text);
   const score = (p: PersonOption) => rank?.(p) ?? 0;
 
@@ -76,6 +79,8 @@ export function PersonSearch({
         .sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name, "es"))
     : [];
   const shown = t ? matches.slice(0, MAX_SHOWN) : suggested;
+  // Si ya hay alguien que se llama así, no se ofrece crear otro igual.
+  const exactMatch = t ? people.some((p) => [p.name, ...(p.nicknames ?? [])].some((x) => norm(x) === t)) : false;
 
   const queryLabel = (r: LookupResult) => (r.kind === "phone" ? formatPhone(r.value) : r.value);
 
@@ -126,7 +131,13 @@ export function PersonSearch({
       )}
       {!t && suggested.length === 0 && (
         <p className="text-xs text-muted-foreground">
-          {people.length > 0 ? `Buscá entre tus ${people.length} contactos o escribí su WhatsApp o email.` : "Escribí su WhatsApp o su email."}
+          {!lookup
+            ? people.length > 0
+              ? `Buscá entre tus ${people.length} contactos o escribí un nombre nuevo.`
+              : "Escribí su nombre."
+            : people.length > 0
+              ? `Buscá entre tus ${people.length} contactos o escribí su WhatsApp o email.`
+              : "Escribí su WhatsApp o su email."}
         </p>
       )}
 
@@ -211,7 +222,7 @@ export function PersonSearch({
       )}
 
       {/* Alguien sin la app, solo con el nombre */}
-      {allowName && t && !query && (
+      {allowName && t && !query && !exactMatch && (
         <button
           type="button"
           disabled={busy}
@@ -221,7 +232,7 @@ export function PersonSearch({
           <Plus className="size-4" /> Sumar a «{text.trim()}» sin la app
         </button>
       )}
-      {!allowName && t && !query && matches.length === 0 && (
+      {!allowName && lookup && t && !query && matches.length === 0 && (
         <p className="text-xs text-muted-foreground">No está en tus contactos: escribí su WhatsApp o su email para buscarlo.</p>
       )}
     </div>

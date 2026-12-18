@@ -874,6 +874,7 @@ const confirmAccount = async (waId: string, uid: string, draft: AccountDraft) =>
       last4: item.last4,
       currencies: item.currencies,
       isMain: item.isMain,
+      savings: item.savings,
       openingBalances: item.openingBalances,
     });
     createdIds.set(norm(item.name), id);

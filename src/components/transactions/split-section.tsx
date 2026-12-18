@@ -2,21 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Plus, Trash2, Users } from "lucide-react";
+import { Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { usePeople } from "@/hooks/use-data";
+import { PersonSearch, type PersonPick } from "@/components/vaquitas/person-search";
 import { useAuth } from "@/hooks/use-auth";
 import { addOfflineContact } from "@/lib/domain/contacts";
 import { computeShares, contactRef, type PersonRef, type SplitMode } from "@/lib/domain/people";
@@ -88,7 +82,6 @@ export function SplitSection({
 }) {
   const { user } = useAuth();
   const { data: people } = usePeople();
-  const [newName, setNewName] = useState("");
   const [adding, setAdding] = useState(false);
 
   const set = (patch: Partial<SplitState>) => onChange({ ...value, ...patch });
@@ -105,27 +98,26 @@ export function SplitSection({
   const per = (n: number) => r2(n / k);
   const perLabel = k > 1 ? " por cuota" : "";
 
-  const addPerson = (ref: string) => {
-    const p = people.find((x) => x.ref === ref);
-    if (!p) return;
+  const add = (p: { ref: PersonRef; name: string; isApp: boolean }) => {
+    if (value.people.some((x) => x.ref === p.ref)) return toast.info(`${p.name} ya está en el reparto`);
     const n = value.people.length + 2;
     set({
       people: [...value.people, { ref: p.ref, name: p.name, isApp: p.isApp, shareType: "percent", input: num(r2(100 / n)) }],
     });
   };
 
-  const addOffline = async () => {
-    if (!user || !newName.trim()) return;
+  // Elegir a alguien que ya tengo, o sumar a alguien sin la app solo con el
+  // nombre (si ya hay un contacto con ese nombre o apodo, se usa ese).
+  const onPick = async (pick: PersonPick) => {
+    if (pick.type === "person") return add(pick.person);
+    if (pick.type !== "name" || !user) return;
+    const name = pick.name.trim();
+    if (!name) return;
     setAdding(true);
     try {
-      const id = await addOfflineContact(user.uid, { name: newName });
-      set({
-        people: [
-          ...value.people,
-          { ref: contactRef(id), name: newName.trim(), isApp: false, shareType: "percent", input: num(r2(100 / (value.people.length + 2))) },
-        ],
-      });
-      setNewName("");
+      const id = await addOfflineContact(user.uid, { name }, { reuseByName: true });
+      const existing = people.find((x) => x.ref === contactRef(id));
+      add({ ref: contactRef(id), name: existing?.name ?? name, isApp: false });
     } catch (err) {
       console.error(err);
       toast.error("No se pudo agregar");
@@ -219,46 +211,19 @@ export function SplitSection({
             </div>
           ))}
 
-          <div className="flex flex-wrap items-center gap-2">
-            {available.length > 0 && (
-              <Select value="" onValueChange={(v) => v && addPerson(v)}>
-                <SelectTrigger className="h-9 min-w-44">
-                  <SelectValue placeholder="Agregar persona…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {available.map((p) => (
-                    <SelectItem key={p.ref} value={p.ref}>
-                      {p.name}
-                      <span className="text-muted-foreground"> · {p.isApp ? "en la app" : "sin app"}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            {value.people.length > 0 && (
-              <Button type="button" size="sm" variant="ghost" onClick={splitEqually}>
-                Dividir igual
-              </Button>
-            )}
-          </div>
-
-          <div className="flex gap-2">
-            <Input
-              className="h-9"
-              placeholder="Alguien sin la app (nombre)"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void addOffline();
-                }
-              }}
-            />
-            <Button type="button" size="sm" variant="outline" className="h-9" onClick={addOffline} disabled={adding || !newName.trim()}>
-              <Plus className="mr-1 size-4" /> Agregar
+          <PersonSearch
+            people={available}
+            onPick={onPick}
+            allowName
+            lookup={false}
+            busy={adding}
+            placeholder="Agregar persona: buscá o escribí un nombre"
+          />
+          {value.people.length > 0 && (
+            <Button type="button" size="sm" variant="ghost" onClick={splitEqually}>
+              Dividir igual
             </Button>
-          </div>
+          )}
           {people.length === 0 && (
             <p className="text-xs text-muted-foreground">
               Para dividir con alguien que usa La Libreta, primero{" "}

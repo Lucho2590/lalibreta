@@ -134,19 +134,15 @@ export const computePeopleLedger = ({ me, splits, transfers, nowMonth }: LedgerI
 export const ledgerTotal = (l: PersonLedger, c: Currency) => round2(l.due[c] + l.upcoming[c]);
 
 /**
- * Con una persona, en una moneda: lo que corresponde AHORA (cuotas vencidas
- * hasta el mes, menos lo pagado) y lo que queda para las cuotas que vienen.
- * Si alguien pagó por adelantado, primero cubre lo vencido y el resto va a
- * las cuotas que vienen (no se muestra como "le debés").
+ * Con una persona, en una moneda: lo que corresponde hasta el mes que se
+ * mira (cuotas vencidas, menos lo pagado) y, aparte, lo de las cuotas que
+ * vienen. No se compensan entre sí aunque vayan para lados distintos: lo del
+ * mes es lo que hay que pasarse ahora; el neto con todo es `total`.
  */
 export const ledgerNow = (l: PersonLedger, c: Currency) => {
-  const due = l.due[c];
-  const upcoming = l.upcoming[c];
-  const total = round2(due + upcoming);
-  let now = due;
-  if (due * upcoming < 0) now = Math.abs(due) > Math.abs(upcoming) ? total : 0;
-  now = round2(now);
-  return { now, later: round2(total - now), total };
+  const now = round2(l.due[c]);
+  const later = round2(l.upcoming[c]);
+  return { now, later, total: round2(now + later) };
 };
 
 /**

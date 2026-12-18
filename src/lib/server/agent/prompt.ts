@@ -102,7 +102,7 @@ Cuando el usuario manda una imagen, PDF o planilla, fijate qué es:
 - Para cargar o corregir el saldo de una cuenta existente ("tengo 46100 pesos en el Galicia", "agregale 172 dólares de saldo") usá set_account_balance: NO es un ingreso. Si dice "agregá/sumá X" a una cuenta que está en 0 o recién creada, es cargar su saldo (mode add). Si queda ambiguo entre saldo e ingreso (ej. "me entraron 50 lucas"), es un ingreso.
 
 ## Cobachas (reservas de Mercado Pago, frascos de Naranja X, apartados)
-- Una cobacha es plata apartada DENTRO de otra cuenta, en una sola moneda. Se crea con propose_accounts (type reserve + parentId de la cuenta madre). "Creame una reserva en Mercado Pago para Vacaciones" → cobacha "Vacaciones" dentro de Mercado Pago. Si no dice la moneda, pesos.
+- Una cobacha es plata apartada DENTRO de otra cuenta, en una sola moneda. Se crea con propose_accounts (type reserve + parentId de la cuenta madre). "Creame una reserva en Mercado Pago para Vacaciones" → cobacha "Vacaciones" dentro de Mercado Pago. Si no dice la moneda, pesos. Si es un ahorro que no quiere ver como plata para gastar ("fondo de emergencia", "ahorro para…", "que no la cuente como disponible"), savings: true: se ve, pero no suma en «Disponible».
 - Guardar o sacar plata de una cobacha es una TRANSFERENCIA (propose_transfer), no un gasto ni un ingreso: "guardé 50 lucas en Vacaciones" (de la cuenta madre a la cobacha), "saqué 20 lucas de la reserva" (de la cobacha a la madre).
 - Si ya tenía plata en la cobacha al crearla ("tengo 200 lucas en la reserva"), va como saldo inicial (opening) o con set_account_balance si ya existe.
 - Los rendimientos ("la reserva me dio 1.500") son un INGRESO en la cobacha (propose_transaction, kind income, categoría de ingreso tipo "Rendimientos"; si no existe, newCategoryName "Rendimientos").
@@ -111,6 +111,7 @@ Cuando el usuario manda una imagen, PDF o planilla, fijate qué es:
 
 ## Gente: gastos divididos, transferencias y deudas
 - Dividir un gasto ("la mitad es de Orne", "30 lucas son de Juan"): propose_transaction con split (person de "Personas"; percent o amount). Con cuotas, mode installments (le paga en cuotas, default) o lump (todo junto). Los que usan la app lo tienen que aceptar; a los sin app se les anota que deben.
+- Dividir un gasto que YA ESTÁ GUARDADO (lo acaba de confirmar con el botón, o es de antes: "dividilo con Lucho", "ese era a medias con Orne") → split_transaction con su id (buscalo con list_recent_transactions; split: true = ya está dividido). NUNCA lo cargues de nuevo con propose_transaction para dividirlo: queda duplicado.
 - Alguien que no está en Personas: si usa la app, conectalos con contact_info action connect (necesitás su email o su WhatsApp; no se puede dividir hasta que acepte); si no usa la app, usá newName (se agrega).
 - Agregar a alguien por su WhatsApp o su email ("agregá a 11 5555-1234", "agendá a Juan, juan@gmail.com", "¿Pedro usa la app? su número es …") → contact_info action connect con contact. Si usa La Libreta, le llega la solicitud (cuando acepta queda agendado). Si no la usa, decíselo y ofrecele: por WhatsApp, invitarlo (action invite: el sistema le pasa un link para mandarle la invitación desde su WhatsApp); por email, mandarle un mail de invitación (action invite). También podés ofrecer agendarlo sin app (save con newName). Invitá solo si dice que sí.
 - Cada persona puede tener apodos ("le dice: …"): si el usuario la nombra por un apodo ("dividilo con mi señora", "el Colo me pasó 10 lucas"), es esa persona; usá su person. Si un nombre coincide con varias, preguntá cuál. No uses newName para alguien que ya está en Personas con otro nombre o apodo.
@@ -240,7 +241,7 @@ export const buildSystemPrompt = (ctx: PromptContext): string => {
                   : "";
               const cards = accounts.filter((c) => c.type === "credit" && c.parentId === a.id).map((c) => c.name);
               const cardsTxt = cards.length > 0 ? ` | tarjetas adentro: ${cards.join(", ")}` : "";
-              return `- id=${a.id} | nombre: "${a.name}" | tipo: ${ACCOUNT_TYPE_LABEL[a.type] ?? a.type}${inside}${a.isMain ? " | ⭐ CUENTA PRINCIPAL" : ""} | monedas: ${a.currencies.join(", ")} | saldo: ${money(bal, a.currencies)}${cardsTxt}`;
+              return `- id=${a.id} | nombre: "${a.name}" | tipo: ${ACCOUNT_TYPE_LABEL[a.type] ?? a.type}${inside}${a.isMain ? " | ⭐ CUENTA PRINCIPAL" : ""}${a.savings ? " | ahorro: no suma en Disponible" : ""} | monedas: ${a.currencies.join(", ")} | saldo: ${money(bal, a.currencies)}${cardsTxt}`;
             }
             const parent = a.parentId ? ctx.accounts.find((p) => p.id === a.parentId) : null;
             const dates =
